@@ -1,14 +1,20 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { createObserveModule } from '@nestjs/observe';
+import { SequelizeModule } from '@nestjs/sequelize';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
-import { AuthModule } from './modules/auth/auth.module.js';
-import { UsersModule } from './modules/users/users.module.js';
-import { AttendanceModule } from './modules/attendance/attendance.module.js';
-import { ClientsModule } from './modules/clients/clients.module.js';
 import { AttachmentsModule } from './modules/attachments/attachments.module.js';
-import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { AttendanceModule } from './modules/attendance/attendance.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
 import { CasesModule } from './modules/cases/cases.module.js';
+import { ClientsModule } from './modules/clients/clients.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { UsersModule } from './modules/users/users.module.js';
+
+// NOTE: feature modules (auth, users, attendance, clients, attachments,
+// notifications, cases) are intentionally not imported yet. They will be
+// re-added one by one as each module is built.
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -22,6 +28,10 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
       serviceId: 'backend',
     }),
+
+    // Global configuration: reads process.env (injected by docker-compose)
+    ConfigModule.forRoot({ isGlobal: true }),
+
     AuthModule,
     UsersModule,
     AttendanceModule,
@@ -29,6 +39,24 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AttachmentsModule,
     NotificationsModule,
     CasesModule,
+    
+    // MySQL connection built from DB_HOST, DB_PORT, DB_USER, DB_PASS, DB_NAME
+    SequelizeModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        dialect: 'mysql',
+        host: config.get<string>('DB_HOST'),
+        port: Number(config.get<string>('DB_PORT') ?? 3306),
+        username: config.get<string>('DB_USER'),
+        password: config.get<string>('DB_PASS'),
+        database: config.get<string>('DB_NAME'),
+        autoLoadModels: true,
+        synchronize: true,
+        retryAttempts: 10,
+        retryDelay: 3000,
+      }),
+    }),
+
   ],
   controllers: [AppController],
   providers: [AppService],
