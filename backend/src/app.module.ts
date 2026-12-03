@@ -11,6 +11,7 @@ import { CasesModule } from './modules/cases/cases.module.js';
 import { ClientsModule } from './modules/clients/clients.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { UsersModule } from './modules/users/users.module.js';
+import { DatabaseModule } from './database/database.module.js';
 
 // NOTE: feature modules (auth, users, attendance, clients, attachments,
 // notifications, cases) are intentionally not imported yet. They will be
@@ -43,6 +44,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     // MySQL connection built from DB_HOST, DB_PORT, DB_USER, DB_PASS, DB_NAME
     SequelizeModule.forRootAsync({
       inject: [ConfigService],
+
       useFactory: (config: ConfigService) => ({
         dialect: 'mysql',
         host: config.get<string>('DB_HOST'),
@@ -59,7 +61,11 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
         retryAttempts: 10,
         retryDelay: 3000,
       }),
+
     }),
+
+    // Database module (contains all models and repositories)
+    DatabaseModule,
 
   ],
   controllers: [AppController],
