@@ -39,7 +39,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AttachmentsModule,
     NotificationsModule,
     CasesModule,
-    
+
     // MySQL connection built from DB_HOST, DB_PORT, DB_USER, DB_PASS, DB_NAME
     SequelizeModule.forRootAsync({
       inject: [ConfigService],
@@ -50,6 +50,10 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
         username: config.get<string>('DB_USER'),
         password: config.get<string>('DB_PASS'),
         database: config.get<string>('DB_NAME'),
+        dialectOptions: {
+          // Dev only: the DB is reachable only inside the private Docker network
+          allowPublicKeyRetrieval: true,
+        },
         autoLoadModels: true,
         synchronize: true,
         retryAttempts: 10,
@@ -61,4 +65,4 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
   controllers: [AppController],
   providers: [AppService],
 })
-export class AppModule {}
+export class AppModule { }
