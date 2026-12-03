@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+
+# Environment & Secrets
+.env
+*.env
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# AI Tooling local configs
+.claude/
+
+# Logs & Temp
+logs/
+*.log
+npm-debug.log*
+
+# Uploaded files
+uploads/
