@@ -121,7 +121,7 @@ Stores one or more opponents per case as plain text names with their legal capac
 | `id` | `UUID` / `INTEGER` | `PK, AUTO_INCREMENT` | Unique opponent row ID (المعرف الفريد) |
 | `case_id` | `UUID` / `INTEGER` | `FK -> Cases.id, NOT NULL` | Reference to Case (معرف القضية) |
 | `opponent_name` | `STRING` | `NOT NULL` | Full name of opponent (اسم الخصم) |
-| `opponent_state`| `STRING` | `NOT NULL` | Legal capacity of opponent (صفة/حالة الخصم) |
+| `opponent_state`| `STRING` | `NULLABLE` | Legal capacity of opponent (صفة/حالة الخصم) |
 
 ---
 
@@ -133,8 +133,8 @@ Chronological log of court hearings and decisions per case (سجل الجلسا�
 | `id` | `UUID` / `INTEGER` | `PK, AUTO_INCREMENT` | Unique session ID (المعرف الفريد للجلسة) |
 | `case_id` | `UUID` / `INTEGER` | `FK -> Cases.id, NOT NULL` | Reference to Case (معرف القضية) |
 | `session_date` | `DATEONLY` | `NOT NULL` | Hearing date (تاريخ الجلسة) |
-| `session_time` | `TIME` | `NULLABLE` | Hearing time (وقت الجلسة) |
-| `session_status`| `STRING` | `NOT NULL` | Current status of session (حالة الجلسة) |
+| `session_time` | `TIME` | `NOT NULL` | Hearing time (وقت الجلسة) |
+| `session_status`| `STRING` | `NULLABLE` | Current status of session (حالة الجلسة) |
 | `session_requirements`| `TEXT` | `NULLABLE` | Required actions/documents (متطلبات الجلسة) |
 | `session_decision`| `TEXT` | `NULLABLE` | Court ruling/decision (قرار الجلسة) |
 | `session_notes` | `TEXT` | `NULLABLE` | Lawyer's internal notes (ملاحظات الجلسة) |
@@ -185,7 +185,6 @@ Resolves the Many-to-Many relationship between `PowerOfAttorneys` and `Clients`,
 | Source Table | Target Table | Cardinality | Foreign Key & Behavior |
 | :--- | :--- | :--- | :--- |
 | `Users` | `Attendances` | `1 : N` | `Attendances.user_id` -> `Users.id` (Cascade Delete) |
-| `Users` | `Cases` | `1 : N` | `Cases.responsible_lawyer_id` -> `Users.id` (Restrict Delete) |
 | `Cases` | `CaseClients` | `1 : N` | `CaseClients.case_id` -> `Cases.id` (Cascade Delete) |
 | `Clients` | `CaseClients` | `1 : N` | `CaseClients.client_id` -> `Clients.id` (Preserved via Soft Delete) |
 | `Cases` | `CaseOpponents` | `1 : N` | `CaseOpponents.case_id` -> `Cases.id` (Cascade Delete) |
