@@ -7,6 +7,7 @@ export * from './guards/roles.guard.js';
 export * from './guards/jwt-auth.guard.js';
 
 export * from './interfaces/auth-user.interface.js';
+export * from './interfaces/safe-user.interface.js';
 
 export * from './strategies/jwt.strategy.js';
 

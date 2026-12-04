@@ -3,7 +3,7 @@ import { AuthService } from './auth.service.js';
 import { AuthController } from './auth.controller.js';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { DefaultAdminSeeder } from './defult-admin.seeder.js';
+import { DefaultAdminSeeder } from '../users/defult-admin.seeder.js';
 import { JwtStrategy } from '../../common/index.js';
 import { PassportModule } from '@nestjs/passport';
 
