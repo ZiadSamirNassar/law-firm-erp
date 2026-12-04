@@ -25,3 +25,6 @@ npm-debug.log*
 
 # Uploaded files
 uploads/
+
+# TypeScript build info
+backend/tsconfig.build.tsbuildinfo
