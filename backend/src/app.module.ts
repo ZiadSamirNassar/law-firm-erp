@@ -4,14 +4,17 @@ import { createObserveModule } from '@nestjs/observe';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
-import { AttachmentsModule } from './modules/attachments/attachments.module.js';
-import { AttendanceModule } from './modules/attendance/attendance.module.js';
-import { AuthModule } from './modules/auth/auth.module.js';
-import { CasesModule } from './modules/cases/cases.module.js';
-import { ClientsModule } from './modules/clients/clients.module.js';
-import { NotificationsModule } from './modules/notifications/notifications.module.js';
-import { UsersModule } from './modules/users/users.module.js';
 import { DatabaseModule } from './database/database.module.js';
+import { 
+  AttachmentsModule, 
+  AttendanceModule, 
+  AuthModule, 
+  CasesModule, 
+  ClientsModule, 
+  NotificationsModule, 
+  UsersModule 
+} from './modules/index.js';
+import { JwtModule } from '@nestjs/jwt';
 
 // NOTE: feature modules (auth, users, attendance, clients, attachments,
 // notifications, cases) are intentionally not imported yet. They will be
@@ -68,7 +71,11 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     DatabaseModule,
 
   ],
-  controllers: [AppController],
-  providers: [AppService],
+  controllers: [
+    AppController,
+  ],
+  providers: [
+    AppService,
+  ],
 })
 export class AppModule { }
