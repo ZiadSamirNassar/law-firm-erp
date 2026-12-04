@@ -3,6 +3,11 @@ import { InjectModel } from '@nestjs/sequelize';
 import { CreationAttributes } from 'sequelize';
 import { User } from '../models/user.model.js';
 
+/** Fields of a user that may be changed after creation. */
+export type UpdatableUserFields = Partial<
+    Pick<User, 'name' | 'role' | 'is_active' | 'password' | 'telegram_chat_id'>
+>;
+
 @Injectable()
 export class UsersRepository {
     constructor(
@@ -34,6 +39,36 @@ export class UsersRepository {
     */
     async findByTelegramChatId(telegram_chat_id: string): Promise<User | null> {
         return this.userModel.findOne({ where: { telegram_chat_id } });
+    }
+
+    /** Counts all users in the table (used by the default-admin seeder). */
+    async count(): Promise<number> {
+        return this.userModel.count();
+    }
+
+    /**
+     * Lists all users ordered by ID, WITHOUT the password column.
+     * @returns Every user record with the password attribute excluded.
+     */
+    async findAll(): Promise<User[]> {
+        return this.userModel.findAll({
+            attributes: { exclude: ['password'] },
+            order: [['id', 'ASC']],
+        });
+    }
+
+    /**
+     * Updates the given fields of a user.
+     * @param id - ID of the user to update.
+     * @param data - Fields to change.
+     * @returns The updated user record, or null if no user has that ID.
+     */
+    async updateById(id: number, data: UpdatableUserFields): Promise<User | null> {
+        const user = await this.userModel.findByPk(id);
+        if (!user) {
+            return null;
+        }
+        return user.update(data);
     }
 
 }

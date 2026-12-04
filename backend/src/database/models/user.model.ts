@@ -8,12 +8,21 @@ import {
 } from "sequelize-typescript";
 import { UserRole } from "../../utils/enums.js";
 
+export interface UserCreationAttributes {
+  name: string;
+  user_name: string;
+  password: string;
+  role: UserRole;
+  is_active: boolean;
+  telegram_chat_id?: string | null;
+}
+
 @Table({
   tableName: 'users',
   timestamps: true,
   underscored: true,
 })
-export class User extends Model<User> {
+export class User extends Model<User, UserCreationAttributes> {
   @Column({
     type: DataType.INTEGER,
     autoIncrement: true,
