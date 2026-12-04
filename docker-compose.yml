@@ -46,5 +46,21 @@ services:
       db:
         condition: service_healthy
 
+  frontend:
+      build:
+        context: ./frontend
+        dockerfile: Dockerfile
+      container_name: law_firm_frontend
+      ports:
+        - "5173:5173"
+      volumes:
+        - ./frontend:/app
+        - /app/node_modules
+      environment:
+        - VITE_API_URL=http://localhost:3000
+      depends_on:
+        - backend
+
+
 volumes:
   db_data:
