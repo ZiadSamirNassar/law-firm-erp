@@ -8,7 +8,13 @@ async function bootstrap() {
   });
 
   // Allow cross-origin requests (React frontend)
-  app.enableCors();
+  app.enableCors({
+    origin: [
+      'http://localhost:5173',
+      'https://law-firm-erp-chi.vercel.app',
+    ],
+    credentials: true,
+  });
 
   // Global DTO validation: strip unknown props, reject them, auto-transform types
   app.useGlobalPipes(
