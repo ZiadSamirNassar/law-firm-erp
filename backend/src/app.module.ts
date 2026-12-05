@@ -55,10 +55,15 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
         username: config.get<string>('DB_USER'),
         password: config.get<string>('DB_PASS'),
         database: config.get<string>('DB_NAME'),
-        dialectOptions: {
-          // Dev only: the DB is reachable only inside the private Docker network
-          allowPublicKeyRetrieval: true,
-        },
+        dialectOptions:
+          config.get<string>('DB_SSL') === 'true'
+            ? {
+                ssl: {
+                  require: true,
+                  rejectUnauthorized: true,
+                },
+              }
+            : {},
         autoLoadModels: true,
         synchronize: true,
         retryAttempts: 10,
