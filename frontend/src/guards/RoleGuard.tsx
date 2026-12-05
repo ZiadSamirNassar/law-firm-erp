@@ -15,7 +15,7 @@ export function RoleGuard({ roles }: { roles: readonly UserRole[] }) {
         <p className="mb-6 text-sm text-slate-600">هذه الصفحة غير متاحة لصلاحية حسابك.</p>
         <Link
           to="/portal"
-          className="inline-flex rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+          className="inline-flex min-h-11 items-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
         >
           العودة إلى البوابة
         </Link>

@@ -60,7 +60,7 @@ export function ResetPasswordModal({ user, onClose, onSaved }: ResetPasswordModa
           autoFocus
         />
 
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={onClose} disabled={loading}>
             إلغاء
           </Button>

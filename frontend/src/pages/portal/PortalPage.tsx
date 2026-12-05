@@ -60,24 +60,24 @@ const CARDS: PortalCard[] = [
   },
 ]
 
-/** /portal — hub page with navigation cards, filtered by the user's role. */
+/** /portal — hub page: single-column touch-friendly cards on mobile, 2/3 columns from sm/lg. */
 export default function PortalPage() {
   const { user, hasRole } = useAuth()
   const cards = CARDS.filter((c) => !c.roles || hasRole(c.roles))
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4 sm:gap-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">مرحباً، {user?.name}</h1>
+        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">مرحباً، {user?.name}</h1>
         <p className="mt-1 text-sm text-slate-600">اختر القسم الذي تريد العمل عليه</p>
       </div>
 
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
         {cards.map(({ to, title, description, icon: Icon, soon }) => (
           <Link
             key={to}
             to={to}
-            className="group flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-6 transition-colors hover:border-amber-600"
+            className="group flex min-h-11 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-amber-600 sm:p-6"
           >
             <div className="flex items-center justify-between">
               <div className="flex size-12 items-center justify-center rounded-xl bg-slate-900 text-amber-600">
@@ -85,7 +85,7 @@ export default function PortalPage() {
               </div>
               {soon && <Badge tone="warning">قريباً</Badge>}
             </div>
-            <h2 className="text-lg font-bold text-slate-900">{title}</h2>
+            <h2 className="text-base font-bold text-slate-900 sm:text-lg">{title}</h2>
             <p className="text-sm text-slate-600">{description}</p>
           </Link>
         ))}

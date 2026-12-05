@@ -11,9 +11,9 @@ export default function ServerHealthPage() {
       description="ستعرض هذه الصفحة مؤشرات صحة الخادم وأدائه."
       icon={Activity}
     >
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
         {RESERVED_METRICS.map((m) => (
-          <div key={m} className="rounded-xl border border-dashed border-slate-200 bg-white p-6 text-center">
+          <div key={m} className="rounded-xl border border-dashed border-slate-200 bg-white p-4 text-center sm:p-6">
             <p className="text-sm font-medium text-slate-600">{m}</p>
             <p className="mt-2 text-2xl font-bold text-slate-200">—</p>
           </div>

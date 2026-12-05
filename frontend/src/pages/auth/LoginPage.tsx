@@ -43,8 +43,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-      <div className="mb-6 text-center">
+    <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">      <div className="mb-6 text-center">
         <div className="mx-auto mb-3 flex size-14 items-center justify-center rounded-xl bg-slate-900 text-amber-600">
           <Scale className="size-7" />
         </div>

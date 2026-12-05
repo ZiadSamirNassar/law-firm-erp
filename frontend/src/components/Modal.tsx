@@ -9,7 +9,7 @@ interface ModalProps {
   children: ReactNode
 }
 
-/** Simple centered modal. Mount it conditionally; closing = unmounting. */
+/** Mobile-friendly modal: 95% width on phones, max-w-md from sm, scrollable body. Mount conditionally. */
 export function Modal({ title, onClose, busy = false, children }: ModalProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -21,25 +21,29 @@ export function Modal({ title, onClose, busy = false, children }: ModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-2 sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !busy) onClose()
       }}
     >
-      <div role="dialog" aria-modal="true" className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-bold text-slate-900">{title}</h2>
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="flex max-h-[90dvh] w-[95%] flex-col rounded-xl bg-white shadow-xl sm:w-full sm:max-w-md"
+      >
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-4 py-2 sm:px-6">
+          <h2 className="min-w-0 truncate text-lg font-bold text-slate-900">{title}</h2>
           <button
             type="button"
             aria-label="إغلاق"
             disabled={busy}
             onClick={onClose}
-            className="rounded-lg p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-50"
           >
             <X className="size-5" />
           </button>
         </div>
-        {children}
+        <div className="overflow-y-auto p-4 sm:p-6">{children}</div>
       </div>
     </div>
   )

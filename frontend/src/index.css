@@ -11,6 +11,12 @@
     min-height: 100%;
   }
 
+  /* Mobile-first rule: the page itself must never scroll horizontally. */
+  html,
+  body {
+    overflow-x: hidden;
+  }
+
   body {
     @apply bg-slate-50 font-sans text-slate-900 antialiased;
   }

@@ -116,18 +116,18 @@ export function UserFormModal({ mode, user, currentUserId, onClose, onSaved }: U
           ))}
         </Select>
 
-        <label className="flex items-center gap-2 text-sm text-slate-900">
+        <label className="flex min-h-11 items-center gap-3 text-base text-slate-900">
           <input
             type="checkbox"
             checked={isActive}
             disabled={isSelf}
             onChange={(e) => setIsActive(e.target.checked)}
-            className="size-4 accent-amber-600"
+            className="size-5 accent-amber-600"
           />
           الحساب مفعّل
         </label>
 
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={onClose} disabled={loading}>
             إلغاء
           </Button>

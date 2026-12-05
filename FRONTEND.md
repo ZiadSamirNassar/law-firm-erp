@@ -43,7 +43,7 @@ Every new page added to the system must be documented using this exact schema:
 - **UI Sections & Components:** (Header, Filters, Main Table/Cards, Modals)
 - **User Actions & State Flow:** (Step-by-step interactions, loading states, error handling)
 - **Future Extension Hooks:** (Reserved slots/tabs for upcoming slices)
-
+- **Responsive Behavior:** (Mobile `< sm`/`< md` vs desktop layout, per Section 7)
 
 
 ---
@@ -63,7 +63,7 @@ Every new page added to the system must be documented using this exact schema:
 ### 6.2 Portal Hub
 - **Page Name & Route:** `Portal` — `/portal`
 - **Access Control:** Any authenticated user (`ProtectedRoute`). Cards are filtered by role: users + server-health cards for `ADMIN` only; the attendance card for `LAWYER` and `SECRETARY` only (hidden from `ADMIN`).
-- **Layout Wrapper:** `PortalLayout` (Topbar: brand, user name, role badge, logout)
+- **Layout Wrapper:** `PortalLayout` (Topbar: brand + compact logout on mobile; user name and role badge appear from `sm`)
 - **Connected Endpoints:** None (reads user from `AuthContext`).
 - **UI Sections & Components:** Welcome heading, responsive card grid: سيستم القضايا, سيستم الشركات, تسجيل الحضور والانصراف (LAWYER/SECRETARY), الملف الشخصي, إدارة الموظفين والمتابعة (ADMIN), مراقبة السيرفر والأداء (ADMIN). Cards for unfinished modules carry a "قريباً" `Badge`. Visibility is driven by the optional `roles` field of each entry in the `CARDS` array.
 - **User Actions & State Flow:** Click a card → navigate to its route. Logout in the Topbar clears `sessionStorage` and navigates to `/login`.
@@ -106,8 +106,8 @@ Every new page added to the system must be documented using this exact schema:
   - `POST /users` — `{ name, user_name, password, role, is_active? }` → `201` user. (`telegram_chat_id` is never sent.) Errors: `409` duplicate `user_name`, `400` validation.
   - `PATCH /users/:id` — `{ name?, role?, is_active? }` → `200` user. Errors: `404`, `400` (admin cannot suspend/demote self).
   - `PATCH /users/:id/reset-password` — `{ new_password }` → `200 { message }`.
-- **UI Sections & Components:** Header (back button, "إضافة موظف"); tabs "الموظفون" (active) and "سجل الحضور والانصراف" (disabled, "قريباً"); users table (name, user_name, role badge, status badge, created date, actions); `UserFormModal` (create/edit); `ResetPasswordModal`.
-- **User Actions & State Flow:** Page load → spinner → table (or Arabic error). Add/Edit/Reset open modals; submit shows a spinner and blocks closing; success closes the modal, shows a success `Alert` and re-fetches the list; failure shows the Arabic error inside the modal. In edit mode for the logged-in admin, `role` and `is_active` are locked.
+- **UI Sections & Components:** Header (back button, "إضافة موظف"; stacked on mobile); tabs "الموظفون" (active) and "سجل الحضور والانصراف" (disabled, "قريباً"); **mobile (`< md`) card list** (name, user_name, role + status badges, created date, actions Edit / Toggle active / Reset password) and **desktop (`md+`) full table**; `UserFormModal` (create/edit), `ResetPasswordModal`, `ToggleActiveModal` (confirm).
+- **User Actions & State Flow:** Page load → spinner → cards/table (or Arabic error). Add/Edit/Reset/Toggle open modals; submit shows a spinner and blocks closing; success closes the modal, shows a success `Alert` and re-fetches the list; failure shows the Arabic error inside the modal. Toggle active = `PATCH /users/:id { is_active }` after confirmation. For the logged-in admin's own row, the toggle is disabled and `role`/`is_active` are locked in the edit modal (the API rejects self-suspend/demote).
 - **Future Extension Hooks:** Attendance tab (`Attendances` + map of check-in coordinates), Telegram link action per user.
 
 ### 6.7 Server Health (Placeholder)
@@ -129,3 +129,47 @@ Every new page added to the system must be documented using this exact schema:
 - **UI Sections & Components:** `ComingSoon` shell: `Clock` icon, title "تسجيل الحضور والانصراف", description, gold badge "قريباً - جاري تفعيل تسجيل الحضور والانصراف", back-to-portal button.
 - **User Actions & State Flow:** Back button → `/portal`.
 - **Future Extension Hooks:** Check-in button capturing browser geolocation (`latitude`/`longitude`), today's status, personal attendance history; the ADMIN "سجل الحضور والانصراف" tab in `/admin/users` will read the same data.
+
+
+---
+
+## 7. Mobile-First & Responsive Standards (MANDATORY for every slice)
+
+Lawyers use this system on phones in court and on laptops in the office. Every page and component is designed for mobile first, then enhanced with `sm:` / `md:` / `lg:` utilities. Breakpoints: `sm` = 640px, `md` = 768px, `lg` = 1024px.
+
+### 7.1 Minimal mobile header (strict)
+- Header height: `h-14` on mobile, `sm:h-16`.
+- Below `sm` (`< 640px`) the header shows ONLY the project title/logo on one side and a compact Logout button (icon + short label "خروج") on the other.
+- User name, `user_name` and the role badge are hidden on mobile (`hidden sm:flex`); that info lives in `/profile`.
+- Zero text wrapping and zero horizontal overflow in the header: the title uses `truncate` inside a `min-w-0` container.
+
+### 7.2 Page layout and spacing
+- Page content padding: `px-4 py-5 sm:px-6` (set once in `PortalLayout`). Page root: `flex flex-col gap-4 sm:gap-6`.
+- Card padding: `p-4 sm:p-6`. Page titles: `text-xl sm:text-2xl`.
+- Grids start as one column: `grid-cols-1 sm:grid-cols-2 lg:grid-cols-3`.
+- Layout roots and `html/body` use `overflow-x-hidden`; no page may scroll horizontally.
+
+### 7.3 Touch targets and forms
+- Every button, link-button, card link and icon button has a minimum height of 44px (`min-h-11`; the shared `Button` already does this). Icon-only buttons are at least `size-11`.
+- Inputs/selects use `text-base` (16px) to prevent iOS auto-zoom, `w-full` and `min-h-11` (the shared `Input` / `Select` already do this).
+- Checkboxes/radios are `size-5` inside a `min-h-11` label.
+- Form action buttons stack on mobile (`flex-col` / `flex-col-reverse` for modal footers) and sit in a row from `sm` (`sm:flex-row`). "Back to portal" uses the shared `BackToPortal` (full width on mobile).
+
+### 7.4 Card-vs-table pattern
+- Do NOT rely on horizontally scrolling tables on mobile.
+- Data lists render two views: a mobile card list in `<div className="block md:hidden">` and the full table in `<div className="hidden md:block">`. Each card shows the key fields, status badges and ALL row actions as 44px buttons (2-column grid for actions, the longest action spanning both columns).
+- Reference implementation: `pages/admin/UsersPage.tsx`.
+
+### 7.5 Modals
+- Width `w-[95%] sm:w-full sm:max-w-md`, `max-h-[90dvh]`, flex column with a fixed title row and a scrollable body (`overflow-y-auto`). Use the shared `Modal`; never build a custom overlay.
+- Close button is 44px; Esc/overlay close is blocked while a request is running.
+
+### 7.6 Layout rules
+- Use logical utilities for RTL (`ms-*`, `me-*`, `ps-*`, `text-start`); wrap LTR values (usernames, codes) in `<bdi dir="ltr">`.
+- Long text uses `truncate` (single line) or wraps; never fixed widths wider than the viewport.
+
+### 7.7 Viewport testing checklist (before any slice is done)
+- Test in browser DevTools device mode at **360px, 390px, 430px** (phones), **768px** (tablet) and **1024px+** (laptop).
+- At 360–430px verify: no horizontal scrollbar, header fits on one line, all tap targets ≥ 44px, no iOS zoom on input focus, modals scroll inside the viewport, stacked action buttons.
+- Verify the keyboard-open state of long forms (modal body scrolls, submit button reachable).
+- Run `docker compose exec frontend npx tsc -b` with zero errors.
