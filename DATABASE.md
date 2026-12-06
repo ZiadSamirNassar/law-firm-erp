@@ -179,6 +179,21 @@ Resolves the Many-to-Many relationship between `PowerOfAttorneys` and `Clients`,
 > **Validation:** Either `client_id` OR `guest_client_name` MUST be provided (`NOT NULL`) (يجب وجود معرف عميل مسجل أو اسم موكل نصي).
 
 ---
+### 2.7.1 `TelegramLinkToken` (جدول ربط حسابات التيليجرام بالمستخدمين)
+
+| Column Name | Data Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Unique token identifier (المعرف الفريد للتوكين) |
+| `user_id` | `INTEGER` | `FK -> Users.id, NOT NULL` | Reference to the user (معرف المستخدم) |
+| `token_hash` | `STRING` | `NOT NULL` | SHA-256 hash of the token |
+| `expires_at` | `TIMESTAMP` | `NOT NULL` | Expiration timestamp (تاريخ انتهاء الصلاحية) |
+| `used_at` | `TIMESTAMP` | `NULLABLE` | When the token was used (تاريخ استخدام التوكن) |
+| `created_at` | `TIMESTAMP` | `NOT NULL` | Creation timestamp (تاريخ الإنشاء) |
+| `updated_at` | `TIMESTAMP` | `NOT NULL` | Last update timestamp (تاريخ آخر تحديث) |
+
+> **Validation:** `expires_at` MUST be in the future (يجب أن يكون تاريخ الانتهاء في المستقبل).
+
+---
 
 ## 3. Entity Relationships Matrix (ملخص العلاقات بين الجداول)
 

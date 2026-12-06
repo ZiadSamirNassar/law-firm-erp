@@ -169,3 +169,103 @@ All three fields are required. `confirm_password` must equal `new_password`.
 ```
 
 **Errors:** `404` user not found · `400` validation · `403` not ADMIN.
+
+---
+### 6.4 Telegram
+
+#### Environment variables
+
+| Variable | Required | Description |
+| :-- | :-- | :-- |
+| `TELEGRAM_BOT_TOKEN` | Yes | Bot token from @BotFather |
+| `TELEGRAM_BOT_USERNAME` | Yes | Bot username (without `@`), used to build the link |
+| `TELEGRAM_WEBHOOK_SECRET` | No | If set, every `POST /telegram/webhook` must carry the same value in `X-Telegram-Bot-Api-Secret-Token` (allowed chars: `A-Z a-z 0-9 _ -`) |
+| `TELEGRAM_LINK_TOKEN_TTL_MINUTES` | No | Link token lifetime in minutes (default `10`) |
+
+**Database:** new table `telegram_link_tokens` (`id`, `user_id` FK→users CASCADE, `token_hash` unique SHA-256, `expires_at`, `used_at`, `created_at`, `updated_at`). Raw tokens are never stored. Created automatically by `synchronize`.
+
+#### `POST /telegram/link-token` — Any logged-in user
+
+**Headers:** `Authorization: Bearer <access_token>` · **Body:** none
+
+**Response `200`**
+```json
+{
+  "link_url": "https://t.me/MyFirmBot?start=Qm9...kXw",
+  "expires_at": "2026-12-06T10:25:00.000Z"
+}
+```
+Each call invalidates the user's previous token. The token is single-use and expires after the TTL.
+
+**Errors:** `401` missing/invalid token · `503` bot username not configured.
+
+---
+
+#### `GET /telegram/status` — Any logged-in user
+
+**Response `200`**
+```json
+{ "telegram_linked": true }
+```
+The `telegram_chat_id` itself is never returned.
+
+---
+
+#### `POST /telegram/webhook` — Public (called by Telegram)
+
+Secret verified via `X-Telegram-Bot-Api-Secret-Token` when `TELEGRAM_WEBHOOK_SECRET` is set.
+
+**Response `200`** (always, even if processing failed internally)
+```json
+{ "ok": true }
+```
+
+**Bot behavior** (private chats only):
+
+| Message | Result |
+| :-- | :-- |
+| `/start <valid token>` | Saves `telegram_chat_id` on the user, consumes the token, replies with success |
+| `/start <valid token>` from a chat linked to another user | Replies that the Telegram account is already linked to another user |
+| `/start` (no token) / invalid / expired / used token | Replies asking the user to generate a new link from the profile page |
+
+**Errors:** `403` wrong or missing secret header.
+
+---
+
+#### `POST /telegram/webhook/setup` — `ADMIN` only
+
+**Request body**
+```json
+{ "base_url": "https://law-firm-backend.vercel.app" }
+```
+Registers `<base_url>/telegram/webhook` with Telegram (with the secret token when configured, `allowed_updates: ["message"]`). `base_url` must be HTTPS.
+
+**Response `200`**
+```json
+{
+  "message": "Webhook registered successfully",
+  "webhook_url": "https://law-firm-backend.vercel.app/telegram/webhook",
+  "secret_token_enabled": true
+}
+```
+
+**Errors:** `400` invalid `base_url` · `403` not ADMIN · `502` Telegram rejected the request · `503` bot token not configured.
+
+---
+
+#### `TelegramNotificationService` (for other modules)
+
+Exported by `TelegramModule`; import `TelegramModule` and inject the service. All methods are fail-safe (never throw; failures are logged as warnings).
+
+| Method | Returns | Description |
+| :-- | :-- | :-- |
+| `sendToChatId(chatId, text, options?)` | `Promise<boolean>` | Send to a raw chat ID |
+| `sendToUser(userId, text, options?)` | `Promise<boolean>` | Send to an active user with a linked Telegram |
+| `sendToAdmins(text, options?)` | `Promise<number>` | Send to all active ADMINs with a linked Telegram; returns delivered count |
+
+`options`: `{ parse_mode?: 'HTML' | 'MarkdownV2'; disable_notification?: boolean }`.
+
+#### Setup steps
+1. Create a bot with @BotFather and set the env variables.
+2. Deploy, then (as ADMIN) call `POST /telegram/webhook/setup` once with the backend's public HTTPS URL.
+3. In the app, the user requests `POST /telegram/link-token`, opens `link_url`, and presses **Start** in Telegram.
