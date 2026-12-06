@@ -67,3 +67,14 @@ export interface ServerErrorBody {
   message: string | string[]
   error: string
 }
+
+/** Response of GET /telegram/status. */
+export interface TelegramStatusResponse {
+  telegram_linked: boolean
+}
+
+/** Response of POST /telegram/link-token (expires_at is an ISO date string). */
+export interface TelegramLinkTokenResponse {
+  link_url: string
+  expires_at: string
+}
