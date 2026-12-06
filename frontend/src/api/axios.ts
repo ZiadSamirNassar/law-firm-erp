@@ -48,6 +48,8 @@ function buildApiError(status: number, data: ServerErrorBody | undefined, ctx: R
       return new ApiError(status, 'السجل المطلوب غير موجود')
     case 409:
       return new ApiError(status, 'اسم المستخدم مستخدم بالفعل، اختر اسماً آخر')
+    case 503:
+      return new ApiError(status, 'خدمة تيليجرام غير مفعّلة حالياً، يرجى التواصل مع مدير النظام')
     default:
       if (status >= 500) return new ApiError(status, 'حدث خطأ في الخادم، حاول مرة أخرى لاحقاً')
       return new ApiError(status, messages[0] ?? 'حدث خطأ غير متوقع')
