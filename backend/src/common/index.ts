@@ -13,3 +13,5 @@ export * from './strategies/jwt.strategy.js';
 
 export * from './constants/security.constants.js';
 
+export * from './interfaces/telegram.types.js';
+export * from './guards/telegram-webhook.guard.js';
