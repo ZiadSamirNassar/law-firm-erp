@@ -12,6 +12,7 @@ import {
   CasesModule, 
   ClientsModule, 
   NotificationsModule, 
+  TelegramModule,
   UsersModule 
 } from './modules/index.js';
 import 'mysql2';
@@ -42,6 +43,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     ClientsModule,
     AttachmentsModule,
     NotificationsModule,
+    TelegramModule,
     CasesModule,
 
     // MySQL connection built from DB_HOST, DB_PORT, DB_USER, DB_PASS, DB_NAME
