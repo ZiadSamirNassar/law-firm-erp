@@ -14,7 +14,7 @@ import {
   NotificationsModule, 
   UsersModule 
 } from './modules/index.js';
-import { JwtModule } from '@nestjs/jwt';
+import 'mysql2';
 
 // NOTE: feature modules (auth, users, attendance, clients, attachments,
 // notifications, cases) are intentionally not imported yet. They will be
