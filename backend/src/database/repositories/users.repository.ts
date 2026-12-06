@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { CreationAttributes } from 'sequelize';
 import { User } from '../models/user.model.js';
+import { UserRole } from '../../utils/index.js';
+import { Op } from 'sequelize';
 
 /** Fields of a user that may be changed after creation. */
 export type UpdatableUserFields = Partial<
@@ -54,6 +56,22 @@ export class UsersRepository {
         return this.userModel.findAll({
             attributes: { exclude: ['password'] },
             order: [['id', 'ASC']],
+        });
+    }
+
+
+    /**
+     * Lists active ADMIN users that have a linked Telegram chat (used for admin alerts).
+     * @returns Admin user records (password excluded) with a non-null telegram_chat_id.
+     */
+    async findActiveAdminsWithTelegram(): Promise<User[]> {
+        return this.userModel.findAll({
+            where: {
+                role: UserRole.ADMIN,
+                is_active: true,
+                telegram_chat_id: { [Op.ne]: null },
+            },
+            attributes: { exclude: ['password'] },
         });
     }
 
