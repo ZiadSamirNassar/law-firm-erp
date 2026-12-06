@@ -52,15 +52,15 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
         dialect: 'mysql',
         host: config.get<string>('DB_HOST'),
         port: Number(config.get<string>('DB_PORT') ?? 3306),
-        username: config.get<string>('DB_USER'),
-        password: config.get<string>('DB_PASS'),
-        database: config.get<string>('DB_NAME'),
+        username: config.get<string>('DB_USERNAME'),
+        password: config.get<string>('DB_PASSWORD'),
+        database: config.get<string>('DB_DATABASE'),
         dialectOptions:
           config.get<string>('DB_SSL') === 'true'
             ? {
                 ssl: {
                   require: true,
-                  rejectUnauthorized: true,
+                  rejectUnauthorized: false,
                 },
               }
             : {},
