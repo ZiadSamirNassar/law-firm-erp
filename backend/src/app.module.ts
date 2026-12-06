@@ -60,7 +60,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
             ? {
                 ssl: {
                   require: true,
-                  rejectUnauthorized: false,
+                  rejectUnauthorized: true,
                 },
               }
             : {},
