@@ -10,7 +10,7 @@ import type {
   PaginationMeta,
 } from '../../common/index.js';
 import { Attendance, AttendanceRepository, UsersRepository } from '../../database/index.js';
-import { getServerDateTime, resolveTimeZone, UserRole } from '../../utils/index.js';
+import { formatTime12hArabic, getServerDateTime, resolveTimeZone, UserRole } from '../../utils/index.js';
 import { TelegramNotificationService } from '../telegram/telegram-notification.service.js';
 import type { AttendanceHistoryQueryDto, CheckInDto } from './dto/index.js';
 
@@ -219,8 +219,11 @@ export class AttendanceService {
   /**
    * Builds the Telegram message text.
    *
+   * Process: lists name, role, date, the check-in time in 12-hour Arabic format and the Google Maps link.
+   * Raw coordinates are intentionally NOT included (the map link already carries them).
+   *
    * @param user - The employee (name and role are shown).
-   * @param record - The saved check-in (date, time, coordinates, map link).
+   * @param record - The saved check-in (date, time, map link).
    * @returns Multi-line Arabic text.
    * @throws Nothing.
    */
@@ -230,8 +233,7 @@ export class AttendanceService {
       `👤 الاسم: ${user.name}`,
       `💼 الصفة: ${ROLE_LABELS[user.role]} (${user.role})`,
       `📅 التاريخ: ${record.date}`,
-      `🕐 الوقت: ${record.check_in_time}`,
-      `📍 الإحداثيات: ${record.latitude}, ${record.longitude}`,
+      `🕐 الوقت: ${formatTime12hArabic(record.check_in_time)}`,
       `🗺️ الخريطة: ${record.map_url}`,
     ].join('\n');
   }

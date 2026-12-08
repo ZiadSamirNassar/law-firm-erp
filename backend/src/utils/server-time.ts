@@ -57,3 +57,24 @@ export function getServerDateTime(timeZone: string, now: Date = new Date()): Ser
     time: `${get('hour')}:${get('minute')}:${get('second')}`,
   };
 }
+
+
+/**
+ * Converts a 24-hour `HH:mm[:ss]` time into 12-hour format with an Arabic period.
+ *
+ * Process: reads hours and minutes, picks `صباحًا` (before 12:00) or `مساءً` (12:00 onward),
+ * and maps hour 0 / 12 to 12. The input is already in the configured server timezone,
+ * so no timezone conversion happens here.
+ *
+ * @param time - Time string such as '09:15:30' or '21:05:00'.
+ * @returns e.g. '9:15 صباحًا' / '9:05 مساءً'; the input unchanged if it cannot be parsed.
+ * @throws Nothing.
+ */
+export function formatTime12hArabic(time: string): string {
+  const [hours, minutes] = time.split(':').map(Number);
+  if (!Number.isInteger(hours) || !Number.isInteger(minutes)) return time;
+
+  const period = hours >= 12 ? 'مساءً' : 'صباحًا';
+  const hour12 = hours % 12 === 0 ? 12 : hours % 12;
+  return `${hour12}:${String(minutes).padStart(2, '0')} ${period}`;
+}
