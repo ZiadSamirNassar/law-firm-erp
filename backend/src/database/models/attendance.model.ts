@@ -11,12 +11,20 @@ import {
 } from 'sequelize-typescript';
 import { User } from './user.model.js';
 
+export interface AttendanceCreationAttributes {
+  user_id: number;
+  date: string;
+  check_in_time: string;
+  latitude: number;
+  longitude: number;
+}
+
 @Table({
   tableName: 'attendances',
   timestamps: true,
   underscored: true,
 })
-export class Attendance extends Model<Attendance> {
+export class Attendance extends Model<Attendance, AttendanceCreationAttributes> {
   @Column({
     type: DataType.INTEGER,
     autoIncrement: true,

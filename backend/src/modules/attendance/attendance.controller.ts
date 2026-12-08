@@ -1,34 +1,95 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { AuthUser, CurrentUser, JwtAuthGuard, Roles, RolesGuard } from '../../common/index.js';
+import { UserRole } from '../../utils/index.js';
 import { AttendanceService } from './attendance.service.js';
-import { CreateAttendanceDto } from './dto/create-attendance.dto.js';
-import { UpdateAttendanceDto } from './dto/update-attendance.dto.js';
+import { AttendanceHistoryQueryDto, CheckInDto, DailyAttendanceQueryDto } from './dto/index.js';
 
 @Controller('attendance')
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class AttendanceController {
   constructor(private readonly attendanceService: AttendanceService) {}
 
-  @Post()
-  create(@Body() createAttendanceDto: CreateAttendanceDto) {
-    return this.attendanceService.create(createAttendanceDto);
+  /**
+   * POST /attendance/check-in — LAWYER and SECRETARY only (ADMIN gets 403).
+   *
+   * Process: records today's check-in with server-generated date/time, then notifies admins on Telegram.
+   *
+   * @param user - Authenticated user from the JWT.
+   * @param dto - `{ latitude, longitude }`.
+   * @returns `{ message, attendance }` with status 201.
+   * @throws BadRequestException - Invalid or out-of-range coordinates.
+   * @throws ForbiddenException - Role not allowed.
+   * @throws ConflictException - Already checked in today.
+   */
+  @Post('check-in')
+  @HttpCode(HttpStatus.CREATED)
+  @Roles(UserRole.LAWYER, UserRole.SECRETARY)
+  checkIn(@CurrentUser() user: AuthUser, @Body() dto: CheckInDto) {
+    return this.attendanceService.checkIn(user, dto);
   }
 
-  @Get()
-  findAll() {
-    return this.attendanceService.findAll();
+  /**
+   * GET /attendance/me — LAWYER and SECRETARY only.
+   *
+   * Process: returns today's check-in status and a page of the user's own history (newest first).
+   *
+   * @param userId - ID of the authenticated user.
+   * @param query - `{ page?, limit? }` (default limit 15).
+   * @returns `{ today, items, pagination }`.
+   * @throws BadRequestException - Invalid page/limit.
+   * @throws ForbiddenException - Role not allowed.
+   */
+  @Get('me')
+  @Roles(UserRole.LAWYER, UserRole.SECRETARY)
+  getMine(@CurrentUser('id') userId: number, @Query() query: AttendanceHistoryQueryDto) {
+    return this.attendanceService.getMyAttendance(userId, query);
   }
 
-  @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.attendanceService.findOne(+id);
+  /**
+   * GET /attendance/daily — ADMIN only.
+   *
+   * Process: lists all check-ins of `?date=YYYY-MM-DD` (default: today's server date) with user details.
+   *
+   * @param query - `{ date? }`.
+   * @returns `{ date, total, items }`.
+   * @throws BadRequestException - Malformed or impossible date.
+   * @throws ForbiddenException - Not ADMIN.
+   */
+  @Get('daily')
+  @Roles(UserRole.ADMIN)
+  getDaily(@Query() query: DailyAttendanceQueryDto) {
+    return this.attendanceService.getDailyAttendance(query.date);
   }
 
-  @Patch(':id')
-  update(@Param('id') id: string, @Body() updateAttendanceDto: UpdateAttendanceDto) {
-    return this.attendanceService.update(+id, updateAttendanceDto);
-  }
-
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.attendanceService.remove(+id);
+  /**
+   * GET /attendance/users/:userId — ADMIN only.
+   *
+   * Process: returns the paginated check-in history (newest first) of the given employee with basic info.
+   *
+   * @param userId - Target user ID (path parameter, must be an integer).
+   * @param query - `{ page?, limit? }` (default limit 15).
+   * @returns `{ user, items, pagination }`.
+   * @throws BadRequestException - Non-numeric `userId` or invalid pagination.
+   * @throws ForbiddenException - Not ADMIN.
+   * @throws NotFoundException - User does not exist.
+   */
+  @Get('users/:userId')
+  @Roles(UserRole.ADMIN)
+  getUserHistory(
+    @Param('userId', ParseIntPipe) userId: number,
+    @Query() query: AttendanceHistoryQueryDto,
+  ) {
+    return this.attendanceService.getUserAttendance(userId, query);
   }
 }

@@ -11,7 +11,6 @@ import {
   AuthModule, 
   CasesModule, 
   ClientsModule, 
-  NotificationsModule, 
   TelegramModule,
   UsersModule 
 } from './modules/index.js';
@@ -42,7 +41,6 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AttendanceModule,
     ClientsModule,
     AttachmentsModule,
-    NotificationsModule,
     TelegramModule,
     CasesModule,
 

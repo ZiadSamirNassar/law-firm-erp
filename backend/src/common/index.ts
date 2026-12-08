@@ -15,3 +15,6 @@ export * from './constants/security.constants.js';
 
 export * from './interfaces/telegram.types.js';
 export * from './guards/telegram-webhook.guard.js';
+
+export * from './interfaces/paginated.interface.js';
+export * from './interfaces/attendance.interface.js';
