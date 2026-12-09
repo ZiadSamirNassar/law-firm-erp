@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Minimal gold scales of justice emblem on deep navy">
+  <title>Law Firm Management System App Icon</title>
+  <rect width="512" height="512" rx="112" fill="#0F172A"/>
+  <!-- Restrained inset field adds depth without a gradient; emblem remains inside the maskable safe zone. -->
+  <rect x="54" y="54" width="404" height="404" rx="88" fill="#1E293B" opacity=".48"/>
+  <g fill="none" stroke="#D97706" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Central pillar and finial -->
+    <path d="M256 132v232" stroke-width="17"/>
+    <path d="M229 151h54" stroke-width="15"/>
+    <path d="M256 119l-17 17h34z" fill="#F59E0B" stroke="none"/>
+    <!-- Crossbeam -->
+    <path d="M143 191h226" stroke-width="16"/>
+    <circle cx="256" cy="191" r="13" fill="#F59E0B" stroke="none"/>
+    <!-- Suspension arms -->
+    <path d="M164 191l-35 105M164 191l35 105M348 191l-35 105M348 191l35 105" stroke-width="7"/>
+    <!-- Balanced pans -->
+    <path d="M105 296q24 34 59 34t59-34z" fill="#D97706" stroke="#B45309" stroke-width="5"/>
+    <path d="M289 296q24 34 59 34t59-34z" fill="#D97706" stroke="#B45309" stroke-width="5"/>
+    <!-- Pedestal -->
+    <path d="M211 364h90l18 27H193z" fill="#B45309" stroke="#D97706" stroke-width="6"/>
+    <path d="M181 405h150" stroke-width="15"/>
+  </g>
+</svg>
