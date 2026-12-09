@@ -329,7 +329,7 @@ Query params for paginated endpoints: `page` (integer ≥ 1, default `1`), `limi
 { "statusCode": 409, "message": "لقد قمت بتسجيل الحضور اليوم بالفعل", "error": "Conflict" }
 ```
 
-**Telegram admin notification:** right after a successful check-in, a plain-text message is sent to every active `ADMIN` with a linked Telegram account. The time is shown in 12-hour format with an Arabic period (`صباحًا` before 12:00, `مساءً` from 12:00), evaluated in the `APP_TIMEZONE` timezone (falls back to the server timezone). Raw coordinates are **not** included; the Google Maps link carries them.
+**Telegram notifications:** right after a successful check-in, the **same plain-text message** is sent to (1) every active `ADMIN` with a linked Telegram account, and (2) the employee who checked in, if their own Telegram is linked (`POST /telegram/link-token`). The two sends run in parallel. The time is shown in 12-hour format with an Arabic period (`صباحًا` before 12:00, `مساءً` from 12:00), taken from the server timezone (`APP_TIMEZONE`, falls back to the server timezone). Raw coordinates are **not** included; the Google Maps link carries them.
 ```text
 ✅ تسجيل حضور جديد
 👤 الاسم: أحمد محمود
@@ -338,7 +338,7 @@ Query params for paginated endpoints: `page` (integer ≥ 1, default `1`), `limi
 🕐 الوقت: 9:15 صباحًا
 🗺️ الخريطة: https://www.google.com/maps?q=30.0444196,31.2357116
 ```
-Delivery is fail-safe: if no admin has a linked Telegram, or Telegram fails, a warning is logged and the check-in response is still `201`. The API response itself is unchanged (`check_in_time` stays `HH:mm:ss` 24-hour).
+Delivery is fail-safe: if no admin has a linked Telegram, the employee has not linked theirs, or Telegram fails, a warning is logged and the check-in response is still `201`. The API response itself is unchanged (`check_in_time` stays `HH:mm:ss` 24-hour).
 
 ---
 

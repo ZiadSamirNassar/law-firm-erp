@@ -81,7 +81,7 @@ export class AttendanceService {
     }
 
     const attendance = this.toRecord(saved);
-    await this.notifyAdmins(user, attendance);
+    await this.sendCheckInNotifications(user, attendance);
 
     return { message: 'تم تسجيل الحضور بنجاح', attendance };
   }
@@ -192,27 +192,36 @@ export class AttendanceService {
       pagination: this.buildPagination(page, limit, count),
     };
   }
-
+  
   /**
-   * Sends the check-in alert to every active admin with a linked Telegram. Never throws.
+   * Sends the check-in Telegram message to every active admin AND to the employee who checked in. Never throws.
    *
-   * Process: builds a plain-text Arabic message (no parse_mode, so names cannot break formatting) and
-   * awaits the fail-safe notifier. It is awaited on purpose: serverless platforms (Vercel) may freeze the
+   * Process: builds ONE plain-text Arabic message (no parse_mode, so names cannot break formatting) and sends it
+   * in parallel to the admins (those with a linked Telegram) and to the employee (only if their own Telegram is
+   * linked and the account is active). It is awaited on purpose: serverless platforms (Vercel) may freeze the
    * function right after the response, which would drop a fire-and-forget request.
    *
-   * @param user - The employee who checked in.
+   * @param user - The employee who checked in (also the recipient of the confirmation).
    * @param record - The saved check-in.
    * @returns Resolves when delivery finished or failed (failures are only logged).
    * @throws Nothing: any error is caught and logged as a warning.
    */
-  private async notifyAdmins(user: AuthUser, record: AttendanceRecord): Promise<void> {
+  private async sendCheckInNotifications(user: AuthUser, record: AttendanceRecord): Promise<void> {
     try {
-      const delivered = await this.notifier.sendToAdmins(this.buildTelegramMessage(user, record));
-      if (delivered === 0) {
+      const message = this.buildTelegramMessage(user, record);
+      const [adminsDelivered, employeeDelivered] = await Promise.all([
+        this.notifier.sendToAdmins(message),
+        this.notifier.sendToUser(user.id, message),
+      ]);
+
+      if (adminsDelivered === 0) {
         this.logger.warn(`Check-in alert for user ${user.id} was not delivered to any admin`);
       }
+      if (!employeeDelivered) {
+        this.logger.warn(`Check-in confirmation was not delivered to user ${user.id} (Telegram not linked or failed)`);
+      }
     } catch (error) {
-      this.logger.warn(`Check-in alert failed: ${(error as Error).message}`);
+      this.logger.warn(`Check-in notifications failed: ${(error as Error).message}`);
     }
   }
 
