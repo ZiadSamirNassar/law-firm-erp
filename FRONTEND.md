@@ -105,18 +105,27 @@ Every new page added to the system must be documented using this exact schema:
 - **User Actions & State Flow:** On mount → `GET /telegram/status` (badge shows loading, action button disabled) → badge reflects `telegram_linked`; a failed load shows the "تعذر التحقق" badge + Arabic error + retry. Click connect → `POST /telegram/link-token` (spinner on the button) → the link is accepted only if it is `https://t.me/...`, then the instructions panel appears. After pressing Start in Telegram, "تحديث الحالة" re-calls `GET /telegram/status`: linked → panel hidden, badge "مرتبط", success `Alert`; not yet linked → warning `Alert` asking the user to press Start. Generating a new link invalidates the previous one on the server. Copy uses `navigator.clipboard`, with a warning if unavailable. A `401` here follows the global interceptor (expired token → `/login`); `403`/`503` never log the user out. Password form behavior is unchanged (client checks: all required, 8–72 chars, confirm matches, new ≠ old; a `401` there means wrong current password and does NOT log the user out).
 - **Future Extension Hooks:** Unlink action (needs a backend endpoint); auto-polling of the status while the link panel is open; showing `telegram_chat_id` presence per user in the Users admin page; profile name edit.
 - **Responsive Behavior:** Mobile (`< sm`): action buttons stack full-width at ≥ 44px, the link wraps with `break-all` inside an LTR `<bdi>` (no horizontal scroll); from `sm`: buttons sit in a row and wrap; the Telegram card spans both columns from `lg` (`lg:col-span-2`).
+
 ### 6.6 Users Management
 - **Page Name & Route:** `Users Management` — `/admin/users`
 - **Access Control:** `ADMIN` only (`RoleGuard`); other roles see a permission-denied state without logout.
 - **Layout Wrapper:** `PortalLayout`
 - **Connected Endpoints:**
   - `GET /users` — Response `200`: `User[]` (no passwords).
-  - `POST /users` — `{ name, user_name, password, role, is_active? }` → `201` user. (`telegram_chat_id` is never sent.) Errors: `409` duplicate `user_name`, `400` validation.
+  - `POST /users` — `{ name, user_name, password, role, is_active? }` → `201` user. Errors: `409` duplicate `user_name`, `400` validation.
   - `PATCH /users/:id` — `{ name?, role?, is_active? }` → `200` user. Errors: `404`, `400` (admin cannot suspend/demote self).
   - `PATCH /users/:id/reset-password` — `{ new_password }` → `200 { message }`.
-- **UI Sections & Components:** Header (back button, "إضافة موظف"; stacked on mobile); tabs "الموظفون" (active) and "سجل الحضور والانصراف" (disabled, "قريباً"); **mobile (`< md`) card list** (name, user_name, role + status badges, created date, actions Edit / Toggle active / Reset password) and **desktop (`md+`) full table**; `UserFormModal` (create/edit), `ResetPasswordModal`, `ToggleActiveModal` (confirm).
-- **User Actions & State Flow:** Page load → spinner → cards/table (or Arabic error). Add/Edit/Reset/Toggle open modals; submit shows a spinner and blocks closing; success closes the modal, shows a success `Alert` and re-fetches the list; failure shows the Arabic error inside the modal. Toggle active = `PATCH /users/:id { is_active }` after confirmation. For the logged-in admin's own row, the toggle is disabled and `role`/`is_active` are locked in the edit modal (the API rejects self-suspend/demote).
-- **Future Extension Hooks:** Attendance tab (`Attendances` + map of check-in coordinates), Telegram link action per user.
+  - `GET /attendance/daily?date=YYYY-MM-DD` (attendance tab) — Response `200`: `{ date, total, items: AdminAttendanceRecord[] }`. Errors: `400` invalid date.
+  - `GET /attendance/users/:userId?page&limit` (history modal) — Response `200`: `{ user, items: AttendanceRecord[], pagination }`. Errors: `404` user not found.
+  - API module: `frontend/src/api/attendance.api.ts`.
+- **UI Sections & Components:** Header (back button; "إضافة موظف" only on the users tab); tabs "الموظفون" and "سجل الحضور والانصراف" (both enabled, `role="tablist"`).
+  - **Users tab:** mobile (`< md`) card list and desktop (`md+`) table; actions Edit / Toggle active / Reset password / "سجل الحضور" (hidden for `ADMIN` rows); `UserFormModal`, `ResetPasswordModal`, `ToggleActiveModal`.
+  - **Attendance tab (`DailyAttendance`, `pages/admin/components/DailyAttendance.tsx`):** date `Input` (default = server today), "العودة إلى اليوم" button, total `Badge`; mobile cards (name, user_name, role badge, 12h time, `MapLink`, "السجل" button) and desktop table (name, user_name, role, time, location, actions).
+  - **`UserAttendanceModal`** (`pages/admin/components/UserAttendanceModal.tsx`, shared `Modal size="lg"`): user info + total badge + `AttendanceRecordsList`.
+- **User Actions & State Flow:** Tab switch is local state. Attendance tab load → spinner → list (or empty state "لا توجد تسجيلات حضور في ..." / Arabic error). Changing the date refetches (`loading` set in the handler). Clicking "السجل" (daily list) or "سجل الحضور" (users tab) opens `UserAttendanceModal`: loads page 1 (limit 15), further batches via infinite scroll or "تحميل المزيد", ids already shown are skipped. Users-tab behavior is unchanged.
+- **Future Extension Hooks:** Date-range filter, month summary per employee, export, check-out.
+- **Responsive Behavior:** Cards `< md`, tables `md+` (per 7.4). The history modal is `w-[95%]`, max-w-3xl from `sm`, body scrolls inside the viewport. All buttons/links ≥ 44px.
+
 
 ### 6.7 Server Health (Placeholder)
 - **Page Name & Route:** `Server Health` — `/admin/server-health`
@@ -128,16 +137,22 @@ Every new page added to the system must be documented using this exact schema:
 - **Future Extension Hooks:** Live metrics from a future `/health` / observability endpoint.
 
 
-
-### 6.8 Attendance (Placeholder)
+### 6.8 Attendance
 - **Page Name & Route:** `Attendance` — `/attendance`
-- **Access Control:** `LAWYER` and `SECRETARY` only (`ProtectedRoute` + `RoleGuard roles={['LAWYER','SECRETARY']}`); `ADMIN` sees the permission-denied state without logout. The Portal card is hidden from `ADMIN`.
-- **Layout Wrapper:** `PortalLayout`
-- **Connected Endpoints:** None yet (future: GPS check-in backed by the `Attendances` table, one check-in per user per day, server-generated time).
-- **UI Sections & Components:** `ComingSoon` shell: `Clock` icon, title "تسجيل الحضور والانصراف", description, gold badge "قريباً - جاري تفعيل تسجيل الحضور والانصراف", back-to-portal button.
-- **User Actions & State Flow:** Back button → `/portal`.
-- **Future Extension Hooks:** Check-in button capturing browser geolocation (`latitude`/`longitude`), today's status, personal attendance history; the ADMIN "سجل الحضور والانصراف" tab in `/admin/users` will read the same data.
-
+- **Access Control:** `LAWYER` and `SECRETARY` only (`ProtectedRoute` + `RoleGuard roles={['LAWYER','SECRETARY']}`); `ADMIN` sees the permission-denied state. The Portal card is hidden from `ADMIN`.
+- **Layout Wrapper:** `PortalLayout` (+ `BackToPortal`)
+- **Connected Endpoints:**
+  - `GET /attendance/me?page&limit` — Response `200`: `{ today: { date, checked_in, record }, items, pagination }` (default limit 15, newest first).
+  - `POST /attendance/check-in` — `{ latitude, longitude }` → `201 { message, attendance }`. Errors: `400` invalid coordinates, `403` role, `409` already checked in (Arabic message from the server; `axios.ts` passes it through for this URL only).
+  - API module: `frontend/src/api/attendance.api.ts`; types in `frontend/src/types/index.ts`.
+- **UI Sections & Components:**
+  - `CheckInCard` (`pages/attendance/components/CheckInCard.tsx`): "حضور اليوم" with the Arabic date, status `Badge` (تم تسجيل الحضور / لم يتم تسجيل الحضور), the 12h check-in time + `MapLink` when checked in, and the "تسجيل الحضور الآن" button.
+  - Personal history section "سجل حضوري" (total `Badge`) rendering the shared `AttendanceRecordsList`.
+  - Shared components: `components/AttendanceRecordsList.tsx` (cards `< md`, table `md+`, `IntersectionObserver` infinite scroll + "تحميل المزيد"), `components/MapLink.tsx` (accepts only https `google.com/maps` links, opens in a new tab with `rel="noopener noreferrer"`).
+  - Utils: `utils/format.ts` (`formatDay`, `formatTime12h`), `utils/list.ts` (`mergeById`).
+- **User Actions & State Flow:** Mount → `GET /attendance/me` (card shows a spinner, button disabled). Press check-in → `navigator.geolocation.getCurrentPosition` (high accuracy, 15 s timeout) with button text "جاري تحديد موقعك..." → `POST /attendance/check-in` ("جاري تسجيل الحضور...") → success: card locks ("تم تسجيل حضورك اليوم"), record is prepended to the history. Arabic errors: permission denied, position unavailable, timeout, unsupported browser, API errors. `409`: warning `Alert` and a refetch of today's status. Failed initial load shows an `Alert` with "إعادة المحاولة". "Load more" failures show an inline retry.
+- **Future Extension Hooks:** Check-out, working-hours summary, late/absent marking.
+- **Responsive Behavior:** Mobile (`< sm`): stacked full-width buttons ≥ 44px, history as cards (`block md:hidden`); `md+`: table (`hidden md:block`). No horizontal scroll.
 
 ---
 
@@ -171,6 +186,7 @@ Lawyers use this system on phones in court and on laptops in the office. Every p
 ### 7.5 Modals
 - Width `w-[95%] sm:w-full sm:max-w-md`, `max-h-[90dvh]`, flex column with a fixed title row and a scrollable body (`overflow-y-auto`). Use the shared `Modal`; never build a custom overlay.
 - Close button is 44px; Esc/overlay close is blocked while a request is running.
+- The shared `Modal` accepts `size="lg"` (`sm:max-w-3xl`) for lists/tables (e.g. attendance history); the default `md` is for forms.
 
 ### 7.6 Layout rules
 - Use logical utilities for RTL (`ms-*`, `me-*`, `ps-*`, `text-start`); wrap LTR values (usernames, codes) in `<bdi dir="ltr">`.
@@ -181,3 +197,15 @@ Lawyers use this system on phones in court and on laptops in the office. Every p
 - At 360–430px verify: no horizontal scrollbar, header fits on one line, all tap targets ≥ 44px, no iOS zoom on input focus, modals scroll inside the viewport, stacked action buttons.
 - Verify the keyboard-open state of long forms (modal body scrolls, submit button reachable).
 - Run `docker compose exec frontend npx tsc -b` with zero errors.
+
+---
+
+## 8. Installable App (PWA manifest & icons)
+
+The app can be installed from the browser to a phone home screen or a desktop (Add to Home Screen / Install app).
+
+- **Manifest:** `frontend/public/manifest.webmanifest` (name, short name, `dir: rtl`, `lang: ar`, `display`, `start_url`, theme/background colors from the design palette in Section 2, and the icon list).
+- **Icons:** `frontend/public/icons/` — `icon-192x192.png`, `icon-512x512.png`, `apple-touch-icon.png`, `favicon-16x16.png`, `favicon-32x32.png`, `icon.svg`, plus a `README.txt` describing the files.
+- **`frontend/index.html`:** links the manifest, the favicons, the Apple touch icon and sets the browser `theme-color`.
+- **Scope:** installability only. No service worker or offline mode is part of this slice; the app still requires a network connection.
+- **Rule:** if an icon or the app name changes, update the manifest and `index.html` together and keep the 192px and 512px PNG icons.
