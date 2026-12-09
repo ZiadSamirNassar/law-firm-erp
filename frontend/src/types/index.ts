@@ -78,3 +78,81 @@ export interface TelegramLinkTokenResponse {
   link_url: string
   expires_at: string
 }
+
+/** Basic user info attached to attendance results (never includes a password). */
+export interface AttendanceUserInfo {
+  id: number
+  name: string
+  user_name: string
+  role: UserRole
+}
+
+/** One check-in as returned by the API. `map_url` is a Google Maps link. */
+export interface AttendanceRecord {
+  id: number
+  user_id: number
+  /** YYYY-MM-DD in the server timezone. */
+  date: string
+  /** HH:mm:ss (24h) in the server timezone. */
+  check_in_time: string
+  latitude: number
+  longitude: number
+  map_url: string
+  created_at: string
+}
+
+/** Check-in with its owner (GET /attendance/daily). */
+export interface AdminAttendanceRecord extends AttendanceRecord {
+  user: AttendanceUserInfo
+}
+
+export interface PaginationMeta {
+  page: number
+  limit: number
+  total: number
+  total_pages: number
+  has_more: boolean
+}
+
+export interface PaginationParams {
+  page?: number
+  limit?: number
+}
+
+export interface TodayAttendance {
+  date: string
+  checked_in: boolean
+  record: AttendanceRecord | null
+}
+
+export interface CheckInPayload {
+  latitude: number
+  longitude: number
+}
+
+/** Response of POST /attendance/check-in. */
+export interface CheckInResponse {
+  message: string
+  attendance: AttendanceRecord
+}
+
+/** Response of GET /attendance/me. */
+export interface MyAttendanceResponse {
+  today: TodayAttendance
+  items: AttendanceRecord[]
+  pagination: PaginationMeta
+}
+
+/** Response of GET /attendance/daily. */
+export interface DailyAttendanceResponse {
+  date: string
+  total: number
+  items: AdminAttendanceRecord[]
+}
+
+/** Response of GET /attendance/users/:userId. */
+export interface UserAttendanceResponse {
+  user: AttendanceUserInfo
+  items: AttendanceRecord[]
+  pagination: PaginationMeta
+}

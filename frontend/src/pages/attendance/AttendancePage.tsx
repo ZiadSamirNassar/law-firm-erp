@@ -1,14 +1,112 @@
-import { Clock } from 'lucide-react'
-import { ComingSoon } from '../../components/ComingSoon'
+import { useCallback, useEffect, useState } from 'react'
+import { attendanceApi } from '../../api/attendance.api'
+import { getErrorMessage } from '../../api/axios'
+import { Alert } from '../../components/Alert'
+import { AttendanceRecordsList } from '../../components/AttendanceRecordsList'
+import { BackToPortal } from '../../components/BackToPortal'
+import { Badge } from '../../components/Badge'
+import { Button } from '../../components/Button'
+import { Spinner } from '../../components/Spinner'
+import type { AttendanceRecord, PaginationMeta, TodayAttendance } from '../../types'
+import { mergeById } from '../../utils/list'
+import { CheckInCard } from './components/CheckInCard'
 
-/** /attendance — LAWYER / SECRETARY placeholder for GPS-based daily check-in. */
+const PAGE_SIZE = 15
+
+/** /attendance — LAWYER / SECRETARY: daily GPS check-in + personal history (15 per batch, newest first). */
 export default function AttendancePage() {
+  const [today, setToday] = useState<TodayAttendance | null>(null)
+  const [items, setItems] = useState<AttendanceRecord[]>([])
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [error, setError] = useState('')
+  const [loadMoreError, setLoadMoreError] = useState('')
+
+  /** Loads today's status + the first page of history. */
+  const refresh = useCallback(async () => {
+    try {
+      const res = await attendanceApi.getMine({ page: 1, limit: PAGE_SIZE })
+      setToday(res.today)
+      setItems(res.items)
+      setPagination(res.pagination)
+      setError('')
+    } catch (err) {
+      setError(getErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  /** Loads the next batch of 15 and appends it (ids already shown are skipped). */
+  const loadMore = useCallback(async () => {
+    if (!pagination?.has_more || loadingMore) return
+    setLoadingMore(true)
+    setLoadMoreError('')
+    try {
+      const res = await attendanceApi.getMine({ page: pagination.page + 1, limit: PAGE_SIZE })
+      setItems((prev) => mergeById(prev, res.items))
+      setPagination(res.pagination)
+    } catch (err) {
+      setLoadMoreError(getErrorMessage(err))
+    } finally {
+      setLoadingMore(false)
+    }
+  }, [pagination, loadingMore])
+
+  /** After a successful check-in: lock today's card and put the record at the top of the history. */
+  const handleCheckedIn = (record: AttendanceRecord) => {
+    setToday({ date: record.date, checked_in: true, record })
+    setItems((prev) => mergeById([record], prev))
+    setPagination((p) => (p ? { ...p, total: p.total + 1 } : p))
+  }
+
   return (
-    <ComingSoon
-      title="تسجيل الحضور والانصراف"
-      description="سيتم تسجيل حضورك اليومي بتوقيت السيرفر وموقعك الجغرافي."
-      icon={Clock}
-      badgeText="قريباً - جاري تفعيل تسجيل الحضور والانصراف"
-    />
+    <div className="flex flex-col gap-4 sm:gap-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">تسجيل الحضور والانصراف</h1>
+        <BackToPortal />
+      </div>
+
+      {error && (
+        <div className="flex flex-col gap-3">
+          <Alert message={error} />
+          <div className="flex flex-col sm:flex-row">
+            <Button variant="secondary" onClick={() => void refresh()}>
+              إعادة المحاولة
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <CheckInCard today={today} onCheckedIn={handleCheckedIn} onAlreadyCheckedIn={() => void refresh()} />
+
+      <section className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold text-slate-900">سجل حضوري</h2>
+          {pagination && <Badge tone="navy">{pagination.total} سجل</Badge>}
+        </div>
+
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-10 text-slate-600">
+            <Spinner className="size-5" />
+            جاري تحميل السجل...
+          </div>
+        ) : (
+          <AttendanceRecordsList
+            records={items}
+            hasMore={pagination?.has_more ?? false}
+            loadingMore={loadingMore}
+            loadError={loadMoreError}
+            onLoadMore={() => void loadMore()}
+            emptyText="لا توجد سجلات حضور بعد"
+          />
+        )}
+      </section>
+    </div>
   )
 }

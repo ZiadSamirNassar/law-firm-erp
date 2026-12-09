@@ -24,6 +24,7 @@ const KNOWN_MESSAGES: Record<string, string> = {
 interface RequestContext {
   isLogin: boolean
   isChangePassword: boolean
+  isCheckIn: boolean
 }
 
 /** Converts a backend error response into an ApiError with an Arabic message. */
@@ -47,6 +48,9 @@ function buildApiError(status: number, data: ServerErrorBody | undefined, ctx: R
     case 404:
       return new ApiError(status, 'السجل المطلوب غير موجود')
     case 409:
+      if (ctx.isCheckIn) {
+        return new ApiError(status, typeof raw === 'string' ? raw : 'لقد قمت بتسجيل الحضور اليوم بالفعل')
+      }
       return new ApiError(status, 'اسم المستخدم مستخدم بالفعل، اختر اسماً آخر')
     case 503:
       return new ApiError(status, 'خدمة تيليجرام غير مفعّلة حالياً، يرجى التواصل مع مدير النظام')
@@ -93,6 +97,7 @@ api.interceptors.response.use(
     const ctx: RequestContext = {
       isLogin: url.includes('/auth/login'),
       isChangePassword: url.includes('/auth/change-password'),
+      isCheckIn: url.includes('/attendance/check-in'),
     }
 
     // Expired / invalid token: clear the session and go to /login.

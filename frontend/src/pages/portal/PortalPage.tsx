@@ -35,7 +35,6 @@ const CARDS: PortalCard[] = [
     description: 'سجّل حضورك اليومي بتوقيت السيرفر وموقعك الجغرافي',
     icon: Clock,
     roles: ['LAWYER', 'SECRETARY'],
-    soon: true,
   },
   {
     to: '/profile',

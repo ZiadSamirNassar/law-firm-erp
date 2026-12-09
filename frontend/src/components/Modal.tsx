@@ -6,11 +6,13 @@ interface ModalProps {
   onClose: () => void
   /** While true, the modal cannot be dismissed (e.g. during a request). */
   busy?: boolean
+  /** `md` (default, max-w-md) for forms; `lg` (max-w-3xl) for lists/tables. */
+  size?: 'md' | 'lg'
   children: ReactNode
 }
 
-/** Mobile-friendly modal: 95% width on phones, max-w-md from sm, scrollable body. Mount conditionally. */
-export function Modal({ title, onClose, busy = false, children }: ModalProps) {
+/** Mobile-friendly modal: 95% width on phones, max-w-md (or 3xl) from sm, scrollable body. Mount conditionally. */
+export function Modal({ title, onClose, busy = false, size = 'md', children }: ModalProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !busy) onClose()
@@ -29,7 +31,7 @@ export function Modal({ title, onClose, busy = false, children }: ModalProps) {
       <div
         role="dialog"
         aria-modal="true"
-        className="flex max-h-[90dvh] w-[95%] flex-col rounded-xl bg-white shadow-xl sm:w-full sm:max-w-md"
+        className={`flex max-h-[90dvh] w-[95%] flex-col rounded-xl bg-white shadow-xl sm:w-full ${size === 'lg' ? 'sm:max-w-3xl' : 'sm:max-w-md'}`}
       >
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-4 py-2 sm:px-6">
           <h2 className="min-w-0 truncate text-lg font-bold text-slate-900">{title}</h2>
