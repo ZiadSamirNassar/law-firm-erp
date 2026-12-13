@@ -9,16 +9,24 @@ import {
   Table,
   UpdatedAt,
 } from 'sequelize-typescript';
+import { AttendanceStatus } from '../../utils/index.js';
 import { User } from './user.model.js';
 
 export interface AttendanceCreationAttributes {
   user_id: number;
   date: string;
-  check_in_time: string;
-  latitude: number;
-  longitude: number;
+  status?: AttendanceStatus;
+  check_in_time?: string | null;
+  check_out_time?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
+/**
+ * One row per (user_id, date).
+ * PRESENT: check_in_time + coordinates are set, check_out_time is optional.
+ * ABSENT: check_in_time, check_out_time, latitude and longitude are all NULL.
+ */
 @Table({
   tableName: 'attendances',
   timestamps: true,
@@ -32,7 +40,7 @@ export class Attendance extends Model<Attendance, AttendanceCreationAttributes> 
   })
   declare id: number;
 
-  // Part of the composite unique index (user_id, date): one check-in per day
+  // Part of the composite unique index (user_id, date): one record per day
   @Index({ name: 'attendances_user_id_date_unique', unique: true })
   @ForeignKey(() => User)
   @Column({
@@ -50,22 +58,35 @@ export class Attendance extends Model<Attendance, AttendanceCreationAttributes> 
   declare date: string;
 
   @Column({
-    type: DataType.TIME,
+    type: DataType.ENUM(...Object.values(AttendanceStatus)),
     allowNull: false,
+    defaultValue: AttendanceStatus.PRESENT,
   })
-  declare check_in_time: string;
+  declare status: AttendanceStatus;
+
+  @Column({
+    type: DataType.TIME,
+    allowNull: true,
+  })
+  declare check_in_time: string | null;
+
+  @Column({
+    type: DataType.TIME,
+    allowNull: true,
+  })
+  declare check_out_time: string | null;
 
   @Column({
     type: DataType.DECIMAL(10, 8),
-    allowNull: false,
+    allowNull: true,
   })
-  declare latitude: string;
+  declare latitude: string | null;
 
   @Column({
     type: DataType.DECIMAL(11, 8),
-    allowNull: false,
+    allowNull: true,
   })
-  declare longitude: string;
+  declare longitude: string | null;
 
   @BelongsTo(() => User)
   declare user?: User;

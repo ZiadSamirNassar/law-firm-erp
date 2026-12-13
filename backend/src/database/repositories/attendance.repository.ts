@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { CreationAttributes } from 'sequelize';
+import { AttendanceStatus } from '../../utils/enums.js';
 import { Attendance } from '../models/attendance.model.js';
 import { User } from '../models/user.model.js';
 
@@ -17,10 +18,10 @@ export class AttendanceRepository {
   }
 
   /**
-   * Finds the check-in record of a user for a specific day.
+   * Finds the record (PRESENT or ABSENT) of a user for a specific day.
    * @param userId - ID of the staff member.
    * @param date - Day in 'YYYY-MM-DD' format.
-   * @returns The attendance record, or null if the user has not checked in that day.
+   * @returns The attendance record, or null if the user has no record that day.
    */
   async findTodayByUserId(userId: number, date: string): Promise<Attendance | null> {
     return this.attendanceModel.findOne({
@@ -28,13 +29,28 @@ export class AttendanceRepository {
     });
   }
 
-  /** Creates a new attendance record. */
+  /** Creates a new attendance record (check-in or absence). */
   async create(data: CreationAttributes<Attendance>): Promise<Attendance> {
     return this.attendanceModel.create(data);
   }
 
   /**
-   * Lists one user's check-ins, newest date first, with the total count.
+   * Atomically stores the check-out time, only if the record is PRESENT and not yet checked out.
+   * The condition lives in the WHERE clause, so two simultaneous requests cannot both succeed.
+   * @param id - ID of the attendance record.
+   * @param checkOutTime - Server time in 'HH:mm:ss'.
+   * @returns true if THIS call stored the check-out, false otherwise.
+   */
+  async markCheckOut(id: number, checkOutTime: string): Promise<boolean> {
+    const [affected] = await this.attendanceModel.update(
+      { check_out_time: checkOutTime },
+      { where: { id, status: AttendanceStatus.PRESENT, check_out_time: null } },
+    );
+    return affected === 1;
+  }
+
+  /**
+   * Lists one user's records, newest date first, with the total count.
    * @param userId - ID of the staff member.
    * @param limit - Page size.
    * @param offset - Number of records to skip.
@@ -57,15 +73,17 @@ export class AttendanceRepository {
   }
 
   /**
-   * Lists every check-in of a day together with the owner's basic info (no password).
+   * Lists every record of a day together with the owner's basic info (no password).
    * @param date - Day in 'YYYY-MM-DD' format.
-   * @returns Records ordered by check-in time (earliest first).
+   * @returns PRESENT records first (by check-in time), then ABSENT records.
    */
   async findAllByDateWithUser(date: string): Promise<Attendance[]> {
     return this.attendanceModel.findAll({
       where: { date },
       include: [{ model: User, attributes: ['id', 'name', 'user_name', 'role'] }],
+      // MySQL sorts ENUM by definition order: PRESENT before ABSENT
       order: [
+        ['status', 'ASC'],
         ['check_in_time', 'ASC'],
         ['id', 'ASC'],
       ],
