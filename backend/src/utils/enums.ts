@@ -9,3 +9,8 @@ export enum AttachableType {
   FEE = 'FEE',
   POA = 'POA',
 }
+
+export enum AttendanceStatus {
+  PRESENT = 'PRESENT',
+  ABSENT = 'ABSENT',
+}
