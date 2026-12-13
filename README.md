@@ -60,25 +60,30 @@ Manages accounts for lawyers and administrative staff, enforcing role-based acce
 
 ---
 
-### Module B: Location-Based Attendance (نظام الحضور باللوكيشن)
-A shared daily check-in system capturing exact server timestamps and GPS coordinates upon arrival
-(نظام مشترك لتسجيل الحضور اليومي للموظفين مع توثيق التوقيت الفعلي والموقع الجغرافي لحظة التسجيل).
-
+### Module B: Location-Based Attendance (نظام الحضور والانصراف والغياب باللوكيشن)
+A shared daily system capturing exact server timestamps and GPS coordinates on arrival, an optional check-out, and daily absence marking
+(نظام مشترك لتسجيل الحضور اليومي مع توثيق التوقيت والموقع الجغرافي، وتسجيل الانصراف، وتسجيل الغياب).
+ 
 | Field Name      | Data Type     | Constraint         | Description |
 | :-------------- | :------------ | :----------------- | :---------- |
-| `id`            | Integer       | PK, Auto-Increment | Unique attendance record ID (المعرف الفريد لسجل الحضور) |
+| `id`            | Integer       | PK, Auto-Increment | Unique attendance record ID (المعرف الفريد لسجل اليوم) |
 | `user_id`       | Foreign Key   | Required           | Reference to `Users` (معرف الموظف) |
-| `date`          | Date          | Required           | Check-in date captured from server (تاريخ اليوم من السيرفر) |
-| `check_in_time` | Time          | Required           | Exact check-in time captured from server (توقيت الحضور الفعلي من السيرفر) |
-| `latitude`      | Decimal(10,8) | Required           | GPS Latitude (خط العرض) |
-| `longitude`     | Decimal(11,8) | Required           | GPS Longitude (خط الطول) |
+| `date`          | Date          | Required           | Record date captured from server (تاريخ اليوم من السيرفر) |
+| `status`        | Enum          | Required, Default `PRESENT` | `PRESENT` or `ABSENT` (حالة اليوم) |
+| `check_in_time` | Time          | Nullable           | Check-in time from server; `NULL` when absent (توقيت الحضور) |
+| `check_out_time`| Time          | Nullable           | Check-out time from server; `NULL` until check-out or when absent (توقيت الانصراف) |
+| `latitude`      | Decimal(10,8) | Nullable           | GPS Latitude; `NULL` when absent (خط العرض) |
+| `longitude`     | Decimal(11,8) | Nullable           | GPS Longitude; `NULL` when absent (خط الطول) |
 | `created_at` / `updated_at` | DateTime | Required | Record timestamps |
-
+ 
 > **Business Rules (قواعد العمل):**
-> * **One Check-in Per Day:** Enforced via a composite unique index on `(user_id, date)` (تسجيل حضور واحد فقط لكل موظف في اليوم).
-> * **Tamper-Proof Timing:** Timestamps are generated strictly by the backend server, not the client device (الاعتماد على توقيت السيرفر لمنع التلاعب).
-> * **Location Verification:** Management can view check-in coordinates on a map to verify office vs. courthouse attendance (استعراض موقع التسجيل على الخريطة).
-
+> * **One Record Per Day:** a composite unique index on `(user_id, date)` allows either one `PRESENT` record or one `ABSENT` record per employee per day (سجل واحد فقط لكل موظف في اليوم: حضور أو غياب).
+> * **Check-out is optional and once only:** allowed only after a check-in on the same server date, never twice (الانصراف اختياري ومرة واحدة، ولا يتم إلا بعد تسجيل الحضور في نفس اليوم).
+> * **Absence vs. Check-in:** an employee who marked absence cannot check in or check out that day, and an employee who checked in cannot mark absence (تسجيل الغياب والحضور لا يجتمعان في نفس اليوم).
+> * **Tamper-Proof Timing:** date and times are generated strictly by the backend server in `APP_TIMEZONE`, not by the client device (الاعتماد على توقيت السيرفر لمنع التلاعب).
+> * **Roles:** `LAWYER` and `SECRETARY` record their own attendance; `ADMIN` only views it (المحامي والسكرتارية يسجلون حضورهم، والأدمن للمتابعة فقط).
+> * **Location Verification:** management can open the check-in coordinates on a map; absent records have no location (استعراض موقع التسجيل على الخريطة).
+ 
 ---
 
 ### Module C: Unified Clients Registry (السجل الموحد للعملاء / الموكلين)

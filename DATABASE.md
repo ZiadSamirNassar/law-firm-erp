@@ -27,21 +27,35 @@ Stores lawyers, secretaries, and system administrators across the firm (يخزن
 
 ---
 
-### 1.2 `Attendances` (سجل الحضور اليومي باللوكيشن)
-Tracks daily staff check-ins with server timestamps and GPS coordinates (يتتبع الحضور اليومي للموظفين بتوقيت السيرفر والإحداثيات الجغرافية).
-
+### 1.2 `Attendances` (سجل الحضور والانصراف والغياب اليومي)
+One row per employee per day. The row is either a **PRESENT** day (GPS check-in, optional check-out) or an **ABSENT** day (يخزن سجلاً واحداً لكل موظف في اليوم: إما يوم حضور أو يوم غياب).
+ 
 | Column Name | Data Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | `UUID` / `INTEGER` | `PK, AUTO_INCREMENT` | Unique attendance record ID (المعرف الفريد للسجل) |
-| `user_id` | `UUID` / `INTEGER` | `FK -> Users.id, NOT NULL` | Reference to staff member (معرف الموظف) |
-| `date` | `DATEONLY` | `NOT NULL` | Server date of check-in (تاريخ اليوم من السيرفر) |
-| `check_in_time`| `TIME` | `NOT NULL` | Server time of check-in (وقت الحضور من السيرفر) |
-| `latitude` | `DECIMAL(10, 8)` | `NOT NULL` | GPS Latitude (خط العرض) |
-| `longitude` | `DECIMAL(11, 8)` | `NOT NULL` | GPS Longitude (خط الطول) |
-| `created_at` | `DATE` | `NOT NULL` | Exact full timestamp (التوقيت الكامل) |
-
-> **Index:** Composite Unique Index on `(user_id, date)` to prevent duplicate daily check-ins (منع تسجيل حضور أكثر من مرة في نفس اليوم).
-
+| `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Unique attendance record ID (المعرف الفريد للسجل) |
+| `user_id` | `INTEGER` | `FK -> Users.id, NOT NULL` | Reference to staff member (معرف الموظف) |
+| `date` | `DATEONLY` | `NOT NULL` | Server date of the record (تاريخ اليوم من السيرفر) |
+| `status` | `ENUM('PRESENT','ABSENT')` | `NOT NULL, DEFAULT 'PRESENT'` | Day status (حالة اليوم: حضور أو غياب) |
+| `check_in_time` | `TIME` | `NULLABLE` | Server time of check-in; `NULL` when `ABSENT` (وقت الحضور من السيرفر) |
+| `check_out_time` | `TIME` | `NULLABLE` | Server time of check-out; `NULL` until the employee checks out, and always `NULL` when `ABSENT` (وقت الانصراف من السيرفر) |
+| `latitude` | `DECIMAL(10, 8)` | `NULLABLE` | GPS Latitude; `NULL` when `ABSENT` (خط العرض) |
+| `longitude` | `DECIMAL(11, 8)` | `NULLABLE` | GPS Longitude; `NULL` when `ABSENT` (خط الطول) |
+| `created_at` | `DATE` | `NOT NULL` | Row creation timestamp (تاريخ الإنشاء) |
+| `updated_at` | `DATE` | `NOT NULL` | Last update timestamp; changes on check-out (تاريخ آخر تحديث) |
+ 
+> **Index:** Composite Unique Index on `(user_id, date)`: at most ONE record per employee per day, either `PRESENT` or `ABSENT` (سجل واحد فقط لكل موظف في اليوم).
+ 
+> **Business Rules (قواعد العمل):**
+> * **Check-in:** creates a `PRESENT` row with `check_in_time`, `latitude`, `longitude`. Rejected if a row already exists today (already checked in, or marked `ABSENT`).
+> * **Check-out:** allowed only on today's `PRESENT` row, only once (`check_out_time IS NULL`). Cannot check out without a check-in, after an absence, or twice.
+> * **Absence:** creates an `ABSENT` row with `check_in_time`, `check_out_time`, `latitude`, `longitude` all `NULL`. Rejected if a row already exists today (already `ABSENT`, or already checked in).
+> * **Server-generated values:** `date`, `check_in_time` and `check_out_time` come from the backend clock using `APP_TIMEZONE` (never from the client).
+> * **Check-out is atomic:** stored with a conditional update (`status = 'PRESENT' AND check_out_time IS NULL`), so two simultaneous requests cannot both succeed.
+ 
+> **Migration for existing databases (ترحيل قاعدة البيانات الحالية):** the project uses `synchronize`, which does **not** alter an existing table. Run `backend/sql/2026-12-attendance-checkout-absent.sql` once on every existing database (local and production). Old rows become `status = 'PRESENT'` automatically. Optionally the same file adds a `CHECK` constraint (MySQL 8.0.16+) so the database itself rejects inconsistent rows:
+> * `PRESENT` → `check_in_time`, `latitude`, `longitude` are NOT NULL.
+> * `ABSENT` → `check_in_time`, `check_out_time`, `latitude`, `longitude` are all NULL.
+ 
 ---
 
 ### 1.3 `Clients` (السجل الموحد للعملاء / الموكلين)
