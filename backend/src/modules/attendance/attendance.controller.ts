@@ -23,14 +23,14 @@ export class AttendanceController {
   /**
    * POST /attendance/check-in — LAWYER and SECRETARY only (ADMIN gets 403).
    *
-   * Process: records today's check-in with server-generated date/time, then notifies admins on Telegram.
+   * Process: records today's check-in (status PRESENT) with server-generated date/time, then notifies admins and the employee on Telegram.
    *
    * @param user - Authenticated user from the JWT.
    * @param dto - `{ latitude, longitude }`.
    * @returns `{ message, attendance }` with status 201.
    * @throws BadRequestException - Invalid or out-of-range coordinates.
    * @throws ForbiddenException - Role not allowed.
-   * @throws ConflictException - Already checked in today.
+   * @throws ConflictException - Already checked in today, or already marked absent today.
    */
   @Post('check-in')
   @HttpCode(HttpStatus.CREATED)
@@ -40,13 +40,47 @@ export class AttendanceController {
   }
 
   /**
+   * POST /attendance/check-out — LAWYER and SECRETARY only (ADMIN gets 403).
+   *
+   * Process: stores the server time as `check_out_time` on today's PRESENT record (no request body), then notifies on Telegram.
+   *
+   * @param user - Authenticated user from the JWT.
+   * @returns `{ message, attendance }` with status 200 (the updated record).
+   * @throws ForbiddenException - Role not allowed.
+   * @throws ConflictException - Not checked in today, marked absent today, or already checked out today.
+   */
+  @Post('check-out')
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.LAWYER, UserRole.SECRETARY)
+  checkOut(@CurrentUser() user: AuthUser) {
+    return this.attendanceService.checkOut(user);
+  }
+
+  /**
+   * POST /attendance/absent — LAWYER and SECRETARY only (ADMIN gets 403).
+   *
+   * Process: creates today's ABSENT record (times and coordinates NULL; no request body), then notifies on Telegram.
+   *
+   * @param user - Authenticated user from the JWT.
+   * @returns `{ message, attendance }` with status 201.
+   * @throws ForbiddenException - Role not allowed.
+   * @throws ConflictException - Already marked absent today, or already checked in today.
+   */
+  @Post('absent')
+  @HttpCode(HttpStatus.CREATED)
+  @Roles(UserRole.LAWYER, UserRole.SECRETARY)
+  markAbsent(@CurrentUser() user: AuthUser) {
+    return this.attendanceService.markAbsent(user);
+  }
+
+  /**
    * GET /attendance/me — LAWYER and SECRETARY only.
    *
-   * Process: returns today's check-in status and a page of the user's own history (newest first).
+   * Process: returns today's status (checked in / checked out / absent) and a page of the user's own history (newest first).
    *
    * @param userId - ID of the authenticated user.
    * @param query - `{ page?, limit? }` (default limit 15).
-   * @returns `{ today, items, pagination }`.
+   * @returns `{ today: { date, checked_in, checked_out, absent, record }, items, pagination }`.
    * @throws BadRequestException - Invalid page/limit.
    * @throws ForbiddenException - Role not allowed.
    */
@@ -59,7 +93,7 @@ export class AttendanceController {
   /**
    * GET /attendance/daily — ADMIN only.
    *
-   * Process: lists all check-ins of `?date=YYYY-MM-DD` (default: today's server date) with user details.
+   * Process: lists all records (PRESENT and ABSENT) of `?date=YYYY-MM-DD` (default: today's server date) with user details.
    *
    * @param query - `{ date? }`.
    * @returns `{ date, total, items }`.
@@ -75,7 +109,7 @@ export class AttendanceController {
   /**
    * GET /attendance/users/:userId — ADMIN only.
    *
-   * Process: returns the paginated check-in history (newest first) of the given employee with basic info.
+   * Process: returns the paginated attendance history (newest first) of the given employee with basic info.
    *
    * @param userId - Target user ID (path parameter, must be an integer).
    * @param query - `{ page?, limit? }` (default limit 15).
