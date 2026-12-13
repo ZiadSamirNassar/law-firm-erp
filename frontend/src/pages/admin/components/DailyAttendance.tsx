@@ -1,4 +1,3 @@
-import { History } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { attendanceApi } from '../../../api/attendance.api'
 import { getErrorMessage } from '../../../api/axios'
@@ -12,34 +11,31 @@ import { ROLE_LABELS, type AttendanceUserInfo, type DailyAttendanceResponse } fr
 import { formatDay, formatTime12h } from '../../../utils/format'
 
 interface DailyAttendanceProps {
-  /** Opens the per-user history for the chosen employee. */
   onSelectUser: (user: AttendanceUserInfo) => void
 }
 
-/**
- * "حضور اليوم" tab content: GET /attendance/daily with an optional date filter.
- * Mobile (< md): cards. Desktop (>= md): table.
- */
+const DASH = '—'
+const time = (value: string | null) => (value ? formatTime12h(value) : DASH)
+
+/** Admin tab: all PRESENT and ABSENT records of one day (default = server today). */
 export function DailyAttendance({ onSelectUser }: DailyAttendanceProps) {
+  /** '' means "server today". */
+  const [selected, setSelected] = useState('')
   const [data, setData] = useState<DailyAttendanceResponse | null>(null)
-  const [selectedDate, setSelectedDate] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  // Empty selectedDate => the server returns today's date.
   useEffect(() => {
     let active = true
     attendanceApi
-      .getDaily(selectedDate || undefined)
+      .getDaily(selected || undefined)
       .then((res) => {
         if (!active) return
         setData(res)
         setError('')
       })
       .catch((err: unknown) => {
-        if (!active) return
-        setData(null)
-        setError(getErrorMessage(err))
+        if (active) setError(getErrorMessage(err))
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -47,35 +43,37 @@ export function DailyAttendance({ onSelectUser }: DailyAttendanceProps) {
     return () => {
       active = false
     }
-  }, [selectedDate])
+  }, [selected])
 
-  const handleDateChange = (value: string) => {
+  const changeDate = (value: string) => {
+    if (!value) return
     setLoading(true)
-    setSelectedDate(value)
+    setSelected(value)
+  }
+
+  const backToToday = () => {
+    setLoading(true)
+    setSelected('')
   }
 
   const items = data?.items ?? []
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-end sm:justify-between sm:p-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="sm:max-w-xs sm:flex-1">
           <Input
-            label="اختر اليوم"
+            label="التاريخ"
             type="date"
-            value={selectedDate || data?.date || ''}
-            onChange={(e) => handleDateChange(e.target.value)}
+            value={selected || data?.date || ''}
+            onChange={(e) => changeDate(e.target.value)}
             dir="ltr"
           />
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          {selectedDate && (
-            <Button variant="secondary" onClick={() => handleDateChange('')}>
-              العودة إلى اليوم
-            </Button>
-          )}
-          {data && <Badge tone="navy">{data.total} حضور</Badge>}
-        </div>
+        <Button variant="secondary" onClick={backToToday} disabled={!selected}>
+          العودة إلى اليوم
+        </Button>
+        {data && <Badge tone="navy">{data.total} سجل</Badge>}
       </div>
 
       {error && <Alert message={error} />}
@@ -83,17 +81,15 @@ export function DailyAttendance({ onSelectUser }: DailyAttendanceProps) {
       {loading ? (
         <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white p-12 text-slate-600">
           <Spinner className="size-5" />
-          جاري تحميل الحضور...
+          جاري تحميل السجلات...
         </div>
-      ) : data && items.length === 0 ? (
+      ) : items.length === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-600">
-          لا توجد تسجيلات حضور في {formatDay(data.date, true)}
+          لا توجد تسجيلات حضور في {data ? formatDay(data.date) : 'هذا اليوم'}
         </p>
-      ) : data ? (
+      ) : (
         <>
-          <h2 className="text-base font-bold text-slate-900">حضور {formatDay(data.date, true)}</h2>
-
-          {/* Mobile: card list */}
+          {/* Mobile: cards */}
           <div className="block md:hidden">
             <ul className="flex flex-col gap-3">
               {items.map((r) => (
@@ -105,16 +101,29 @@ export function DailyAttendance({ onSelectUser }: DailyAttendanceProps) {
                         <bdi dir="ltr">{r.user.user_name}</bdi>
                       </p>
                     </div>
+                    <Badge tone={r.status === 'ABSENT' ? 'danger' : 'success'}>
+                      {r.status === 'ABSENT' ? 'غائب' : 'حاضر'}
+                    </Badge>
+                  </div>
+
+                  <div className="mt-2">
                     <Badge tone="neutral">{ROLE_LABELS[r.user.role]}</Badge>
                   </div>
-                  <p className="mt-2 text-sm text-slate-600">الحضور: {formatTime12h(r.check_in_time)}</p>
-                  <div className="mt-3 grid grid-cols-2 gap-2">
-                    <MapLink url={r.map_url} />
-                    <Button
-                      variant="secondary"
-                      icon={<History className="size-4" />}
-                      onClick={() => onSelectUser(r.user)}
-                    >
+
+                  <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                    <div>
+                      <dt className="text-xs text-slate-600">الحضور</dt>
+                      <dd className="font-medium text-slate-900">{time(r.check_in_time)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-600">الانصراف</dt>
+                      <dd className="font-medium text-slate-900">{time(r.check_out_time)}</dd>
+                    </div>
+                  </dl>
+
+                  <div className="mt-3 grid grid-cols-1 gap-2">
+                    {r.map_url && <MapLink url={r.map_url} />}
+                    <Button variant="secondary" onClick={() => onSelectUser(r.user)}>
                       السجل
                     </Button>
                   </div>
@@ -123,7 +132,7 @@ export function DailyAttendance({ onSelectUser }: DailyAttendanceProps) {
             </ul>
           </div>
 
-          {/* Desktop: full table */}
+          {/* Desktop: table */}
           <div className="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white md:block">
             <table className="w-full text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
@@ -131,7 +140,9 @@ export function DailyAttendance({ onSelectUser }: DailyAttendanceProps) {
                   <th className="px-4 py-3 text-start font-medium">الاسم</th>
                   <th className="px-4 py-3 text-start font-medium">اسم المستخدم</th>
                   <th className="px-4 py-3 text-start font-medium">الصلاحية</th>
+                  <th className="px-4 py-3 text-start font-medium">الحالة</th>
                   <th className="px-4 py-3 text-start font-medium">وقت الحضور</th>
+                  <th className="px-4 py-3 text-start font-medium">وقت الانصراف</th>
                   <th className="px-4 py-3 text-start font-medium">الموقع</th>
                   <th className="px-4 py-3 text-start font-medium">إجراءات</th>
                 </tr>
@@ -139,25 +150,25 @@ export function DailyAttendance({ onSelectUser }: DailyAttendanceProps) {
               <tbody className="divide-y divide-slate-200">
                 {items.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-2 font-medium text-slate-900">{r.user.name}</td>
-                    <td className="px-4 py-2 text-slate-600">
+                    <td className="px-4 py-3 font-medium text-slate-900">{r.user.name}</td>
+                    <td className="px-4 py-3 text-slate-600">
                       <bdi dir="ltr">{r.user.user_name}</bdi>
                     </td>
-                    <td className="px-4 py-2">
+                    <td className="px-4 py-3">
                       <Badge tone="neutral">{ROLE_LABELS[r.user.role]}</Badge>
                     </td>
-                    <td className="px-4 py-2 text-slate-600">{formatTime12h(r.check_in_time)}</td>
-                    <td className="px-4 py-2">
-                      <MapLink url={r.map_url} />
+                    <td className="px-4 py-3">
+                      <Badge tone={r.status === 'ABSENT' ? 'danger' : 'success'}>
+                        {r.status === 'ABSENT' ? 'غائب' : 'حاضر'}
+                      </Badge>
                     </td>
-                    <td className="px-4 py-2">
-                      <Button
-                        variant="ghost"
-                        compact
-                        aria-label={`سجل حضور ${r.user.name}`}
-                        icon={<History className="size-4" />}
-                        onClick={() => onSelectUser(r.user)}
-                      >
+                    <td className="px-4 py-3 text-slate-600">{time(r.check_in_time)}</td>
+                    <td className="px-4 py-3 text-slate-600">{time(r.check_out_time)}</td>
+                    <td className="px-4 py-3">
+                      {r.map_url ? <MapLink url={r.map_url} /> : <span className="text-slate-600">{DASH}</span>}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Button variant="ghost" compact onClick={() => onSelectUser(r.user)}>
                         السجل
                       </Button>
                     </td>
@@ -167,7 +178,7 @@ export function DailyAttendance({ onSelectUser }: DailyAttendanceProps) {
             </table>
           </div>
         </>
-      ) : null}
+      )}
     </div>
   )
 }

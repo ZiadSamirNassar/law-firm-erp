@@ -24,7 +24,8 @@ const KNOWN_MESSAGES: Record<string, string> = {
 interface RequestContext {
   isLogin: boolean
   isChangePassword: boolean
-  isCheckIn: boolean
+  /** check-in / check-out / absent: their 409 carries a meaningful Arabic message. */
+  isAttendanceAction: boolean
 }
 
 /** Converts a backend error response into an ApiError with an Arabic message. */
@@ -48,8 +49,8 @@ function buildApiError(status: number, data: ServerErrorBody | undefined, ctx: R
     case 404:
       return new ApiError(status, 'السجل المطلوب غير موجود')
     case 409:
-      if (ctx.isCheckIn) {
-        return new ApiError(status, typeof raw === 'string' ? raw : 'لقد قمت بتسجيل الحضور اليوم بالفعل')
+      if (ctx.isAttendanceAction) {
+        return new ApiError(status, typeof raw === 'string' ? raw : 'تعذر تنفيذ العملية، حدّث الصفحة وحاول مرة أخرى')
       }
       return new ApiError(status, 'اسم المستخدم مستخدم بالفعل، اختر اسماً آخر')
     case 503:
@@ -97,7 +98,7 @@ api.interceptors.response.use(
     const ctx: RequestContext = {
       isLogin: url.includes('/auth/login'),
       isChangePassword: url.includes('/auth/change-password'),
-      isCheckIn: url.includes('/attendance/check-in'),
+      isAttendanceAction: /\/attendance\/(check-in|check-out|absent)/.test(url),
     }
 
     // Expired / invalid token: clear the session and go to /login.

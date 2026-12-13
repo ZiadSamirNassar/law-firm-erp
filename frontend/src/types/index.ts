@@ -79,26 +79,46 @@ export interface TelegramLinkTokenResponse {
   expires_at: string
 }
 
+export type AttendanceStatus = 'PRESENT' | 'ABSENT'
+
+/** One day record as returned by the API. Times/coordinates/map_url are null when ABSENT (check_out_time is also null until check-out). */
+export interface AttendanceRecord {
+  id: number
+  user_id: number
+  /** YYYY-MM-DD in the server timezone. */
+  date: string
+  status: AttendanceStatus
+  /** HH:mm:ss (24h); null when ABSENT. */
+  check_in_time: string | null
+  /** HH:mm:ss (24h); null until check-out, always null when ABSENT. */
+  check_out_time: string | null
+  latitude: number | null
+  longitude: number | null
+  /** Google Maps link; null when there are no coordinates. */
+  map_url: string | null
+  created_at: string
+}
+
+export interface TodayAttendance {
+  date: string
+  checked_in: boolean
+  checked_out: boolean
+  absent: boolean
+  record: AttendanceRecord | null
+}
+
+/** Response of POST /attendance/check-in (201), /check-out (200) and /absent (201). */
+export interface AttendanceActionResponse {
+  message: string
+  attendance: AttendanceRecord
+}
+
 /** Basic user info attached to attendance results (never includes a password). */
 export interface AttendanceUserInfo {
   id: number
   name: string
   user_name: string
   role: UserRole
-}
-
-/** One check-in as returned by the API. `map_url` is a Google Maps link. */
-export interface AttendanceRecord {
-  id: number
-  user_id: number
-  /** YYYY-MM-DD in the server timezone. */
-  date: string
-  /** HH:mm:ss (24h) in the server timezone. */
-  check_in_time: string
-  latitude: number
-  longitude: number
-  map_url: string
-  created_at: string
 }
 
 /** Check-in with its owner (GET /attendance/daily). */
@@ -119,22 +139,13 @@ export interface PaginationParams {
   limit?: number
 }
 
-export interface TodayAttendance {
-  date: string
-  checked_in: boolean
-  record: AttendanceRecord | null
-}
-
 export interface CheckInPayload {
   latitude: number
   longitude: number
 }
 
-/** Response of POST /attendance/check-in. */
-export interface CheckInResponse {
-  message: string
-  attendance: AttendanceRecord
-}
+/** @deprecated use AttendanceActionResponse */
+export type CheckInResponse = AttendanceActionResponse
 
 /** Response of GET /attendance/me. */
 export interface MyAttendanceResponse {

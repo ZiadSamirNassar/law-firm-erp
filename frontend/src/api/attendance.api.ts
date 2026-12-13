@@ -1,6 +1,6 @@
 import type {
+  AttendanceActionResponse,
   CheckInPayload,
-  CheckInResponse,
   DailyAttendanceResponse,
   MyAttendanceResponse,
   PaginationParams,
@@ -10,8 +10,20 @@ import { api } from './axios'
 
 export const attendanceApi = {
   /** POST /attendance/check-in (LAWYER, SECRETARY) */
-  async checkIn(payload: CheckInPayload): Promise<CheckInResponse> {
-    const { data } = await api.post<CheckInResponse>('/attendance/check-in', payload)
+  async checkIn(payload: CheckInPayload): Promise<AttendanceActionResponse> {
+    const { data } = await api.post<AttendanceActionResponse>('/attendance/check-in', payload)
+    return data
+  },
+
+  /** POST /attendance/check-out (LAWYER, SECRETARY) — no body, server time. */
+  async checkOut(): Promise<AttendanceActionResponse> {
+    const { data } = await api.post<AttendanceActionResponse>('/attendance/check-out')
+    return data
+  },
+
+  /** POST /attendance/absent (LAWYER, SECRETARY) — no body, marks today as ABSENT. */
+  async markAbsent(): Promise<AttendanceActionResponse> {
+    const { data } = await api.post<AttendanceActionResponse>('/attendance/absent')
     return data
   },
 

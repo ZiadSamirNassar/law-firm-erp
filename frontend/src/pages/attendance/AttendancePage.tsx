@@ -58,11 +58,25 @@ export default function AttendancePage() {
     }
   }, [pagination, loadingMore])
 
-  /** After a successful check-in: lock today's card and put the record at the top of the history. */
-  const handleCheckedIn = (record: AttendanceRecord) => {
-    setToday({ date: record.date, checked_in: true, record })
-    setItems((prev) => mergeById([record], prev))
-    setPagination((p) => (p ? { ...p, total: p.total + 1 } : p))
+  /**
+   * After a check-in, check-out or absence: sync today's card from the returned record
+   * and insert/replace that record in the history (a check-out UPDATES an existing row).
+   */
+  const handleChanged = (record: AttendanceRecord) => {
+    const isNew = !items.some((i) => i.id === record.id)
+    setToday({
+      date: record.date,
+      checked_in: record.status === 'PRESENT',
+      checked_out: record.status === 'PRESENT' && record.check_out_time !== null,
+      absent: record.status === 'ABSENT',
+      record,
+    })
+    setItems((prev) =>
+      prev.some((i) => i.id === record.id)
+        ? prev.map((i) => (i.id === record.id ? record : i))
+        : [record, ...prev],
+    )
+    if (isNew) setPagination((p) => (p ? { ...p, total: p.total + 1 } : p))
   }
 
   return (
@@ -83,8 +97,8 @@ export default function AttendancePage() {
         </div>
       )}
 
-      <CheckInCard today={today} onCheckedIn={handleCheckedIn} onAlreadyCheckedIn={() => void refresh()} />
-
+      <CheckInCard today={today} onChanged={handleChanged} onConflict={() => void refresh()} />
+        
       <section className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-bold text-slate-900">سجل حضوري</h2>

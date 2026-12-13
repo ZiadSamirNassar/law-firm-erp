@@ -115,15 +115,15 @@ Every new page added to the system must be documented using this exact schema:
   - `POST /users` — `{ name, user_name, password, role, is_active? }` → `201` user. Errors: `409` duplicate `user_name`, `400` validation.
   - `PATCH /users/:id` — `{ name?, role?, is_active? }` → `200` user. Errors: `404`, `400` (admin cannot suspend/demote self).
   - `PATCH /users/:id/reset-password` — `{ new_password }` → `200 { message }`.
-  - `GET /attendance/daily?date=YYYY-MM-DD` (attendance tab) — Response `200`: `{ date, total, items: AdminAttendanceRecord[] }`. Errors: `400` invalid date.
+  - `GET /attendance/daily?date=YYYY-MM-DD` (attendance tab) — Response `200`: `{ date, total, items: AdminAttendanceRecord[] }`; each item carries `status` (`PRESENT` | `ABSENT`), `check_in_time`, `check_out_time`, `map_url` (the last three are `null` when absent / not checked out) and `user`. Errors: `400` invalid date.
   - `GET /attendance/users/:userId?page&limit` (history modal) — Response `200`: `{ user, items: AttendanceRecord[], pagination }`. Errors: `404` user not found.
   - API module: `frontend/src/api/attendance.api.ts`.
 - **UI Sections & Components:** Header (back button; "إضافة موظف" only on the users tab); tabs "الموظفون" and "سجل الحضور والانصراف" (both enabled, `role="tablist"`).
   - **Users tab:** mobile (`< md`) card list and desktop (`md+`) table; actions Edit / Toggle active / Reset password / "سجل الحضور" (hidden for `ADMIN` rows); `UserFormModal`, `ResetPasswordModal`, `ToggleActiveModal`.
-  - **Attendance tab (`DailyAttendance`, `pages/admin/components/DailyAttendance.tsx`):** date `Input` (default = server today), "العودة إلى اليوم" button, total `Badge`; mobile cards (name, user_name, role badge, 12h time, `MapLink`, "السجل" button) and desktop table (name, user_name, role, time, location, actions).
+  - **Attendance tab (`DailyAttendance`, `pages/admin/components/DailyAttendance.tsx`):** date `Input` (default = server today), "العودة إلى اليوم" button, total `Badge`. One list shows present AND absent employees together: mobile cards (name, user_name, role badge, status badge "حاضر"/"غائب", 12h check-in and check-out times, `MapLink` when present, "السجل" button) and desktop table (name, user_name, role, status, check-in time, check-out time, location, actions). `—` replaces missing times and the missing map for absent employees or employees who have not checked out yet.
   - **`UserAttendanceModal`** (`pages/admin/components/UserAttendanceModal.tsx`, shared `Modal size="lg"`): user info + total badge + `AttendanceRecordsList`.
 - **User Actions & State Flow:** Tab switch is local state. Attendance tab load → spinner → list (or empty state "لا توجد تسجيلات حضور في ..." / Arabic error). Changing the date refetches (`loading` set in the handler). Clicking "السجل" (daily list) or "سجل الحضور" (users tab) opens `UserAttendanceModal`: loads page 1 (limit 15), further batches via infinite scroll or "تحميل المزيد", ids already shown are skipped. Users-tab behavior is unchanged.
-- **Future Extension Hooks:** Date-range filter, month summary per employee, export, check-out.
+- **Future Extension Hooks:** Date-range filter, month summary per employee, export.
 - **Responsive Behavior:** Cards `< md`, tables `md+` (per 7.4). The history modal is `w-[95%]`, max-w-3xl from `sm`, body scrolls inside the viewport. All buttons/links ≥ 44px.
 
 
@@ -136,23 +136,41 @@ Every new page added to the system must be documented using this exact schema:
 - **User Actions & State Flow:** Back button → `/portal`.
 - **Future Extension Hooks:** Live metrics from a future `/health` / observability endpoint.
 
-
 ### 6.8 Attendance
 - **Page Name & Route:** `Attendance` — `/attendance`
 - **Access Control:** `LAWYER` and `SECRETARY` only (`ProtectedRoute` + `RoleGuard roles={['LAWYER','SECRETARY']}`); `ADMIN` sees the permission-denied state. The Portal card is hidden from `ADMIN`.
 - **Layout Wrapper:** `PortalLayout` (+ `BackToPortal`)
 - **Connected Endpoints:**
-  - `GET /attendance/me?page&limit` — Response `200`: `{ today: { date, checked_in, record }, items, pagination }` (default limit 15, newest first).
-  - `POST /attendance/check-in` — `{ latitude, longitude }` → `201 { message, attendance }`. Errors: `400` invalid coordinates, `403` role, `409` already checked in (Arabic message from the server; `axios.ts` passes it through for this URL only).
-  - API module: `frontend/src/api/attendance.api.ts`; types in `frontend/src/types/index.ts`.
+  - `GET /attendance/me?page&limit` — Response `200`: `{ today: { date, checked_in, checked_out, absent, record }, items, pagination }` (default limit 15, newest first; `items` include both `PRESENT` and `ABSENT` days).
+  - `POST /attendance/check-in` — `{ latitude, longitude }` → `201 { message, attendance }`. Errors: `400` invalid coordinates, `403` role, `409` already checked in / already marked absent.
+  - `POST /attendance/check-out` — no body (server time) → `200 { message, attendance }`. Errors: `403` role, `409` no check-in today / marked absent / already checked out.
+  - `POST /attendance/absent` — no body → `201 { message, attendance }`. Errors: `403` role, `409` already absent / already checked in.
+  - For the three action endpoints, `axios.ts` passes the server's Arabic `409` message through (`isAttendanceAction` in `RequestContext`); any other `409` keeps the duplicate-username text.
+  - API module: `frontend/src/api/attendance.api.ts` (`checkIn`, `checkOut`, `markAbsent`, `getMine`, `getDaily`, `getUserHistory`); types in `frontend/src/types/index.ts` (`AttendanceStatus`, `AttendanceRecord` with nullable times/coordinates/`map_url`, `TodayAttendance`, `AttendanceActionResponse`).
 - **UI Sections & Components:**
-  - `CheckInCard` (`pages/attendance/components/CheckInCard.tsx`): "حضور اليوم" with the Arabic date, status `Badge` (تم تسجيل الحضور / لم يتم تسجيل الحضور), the 12h check-in time + `MapLink` when checked in, and the "تسجيل الحضور الآن" button.
+  - `CheckInCard` (`pages/attendance/components/CheckInCard.tsx`): "حضور اليوم" with the Arabic date, a status `Badge`, and four states driven by `today`:
+
+    | State | Badge | Content | Actions |
+    | :-- | :-- | :-- | :-- |
+    | Not recorded (`!checked_in && !absent`) | "لم يتم تسجيل الحضور" (warning) | Location notice | "تسجيل الحضور الآن" (GPS) + "تسجيل غياب اليوم" (secondary, opens a confirmation `Modal`) |
+    | Checked in (`checked_in && !checked_out`) | "تم تسجيل الحضور" (success) | 12h check-in time + `MapLink` | "تسجيل الانصراف" (no GPS) |
+    | Checked in and out | "تم تسجيل الحضور والانصراف" (success) | 12h check-in and check-out times + `MapLink` | Locked (disabled button) |
+    | Absent (`absent`) | "تم تسجيل الغياب اليوم" (danger) | Rose notice box | Locked (disabled button) |
+
   - Personal history section "سجل حضوري" (total `Badge`) rendering the shared `AttendanceRecordsList`.
-  - Shared components: `components/AttendanceRecordsList.tsx` (cards `< md`, table `md+`, `IntersectionObserver` infinite scroll + "تحميل المزيد"), `components/MapLink.tsx` (accepts only https `google.com/maps` links, opens in a new tab with `rel="noopener noreferrer"`).
+  - `components/AttendanceRecordsList.tsx`: columns/fields = date, status `Badge` ("حاضر" success / "غائب" danger), 12h check-in time, 12h check-out time, `MapLink`; `—` replaces a missing time or map (absent day, or not checked out yet). Cards `< md`, table `md+`, `IntersectionObserver` infinite scroll + "تحميل المزيد".
+  - `components/MapLink.tsx` (accepts only https `google.com/maps` links, opens in a new tab with `rel="noopener noreferrer"`).
   - Utils: `utils/format.ts` (`formatDay`, `formatTime12h`), `utils/list.ts` (`mergeById`).
-- **User Actions & State Flow:** Mount → `GET /attendance/me` (card shows a spinner, button disabled). Press check-in → `navigator.geolocation.getCurrentPosition` (high accuracy, 15 s timeout) with button text "جاري تحديد موقعك..." → `POST /attendance/check-in` ("جاري تسجيل الحضور...") → success: card locks ("تم تسجيل حضورك اليوم"), record is prepended to the history. Arabic errors: permission denied, position unavailable, timeout, unsupported browser, API errors. `409`: warning `Alert` and a refetch of today's status. Failed initial load shows an `Alert` with "إعادة المحاولة". "Load more" failures show an inline retry.
-- **Future Extension Hooks:** The backend for check-out and absence is ready (`POST /attendance/check-out`, `POST /attendance/absent`; `GET /attendance/me` now returns `today.checked_out` and `today.absent`). Frontend work still needed: update `types/index.ts` (`AttendanceRecord.status`, nullable `check_in_time` / `check_out_time` / `latitude` / `longitude` / `map_url`, `TodayAttendance.checked_out` / `absent`), add "تسجيل الانصراف" and "تسجيل غياب" actions to `CheckInCard`, render `ABSENT` rows and the check-out time in `AttendanceRecordsList`, show the status in the admin daily list, and map the new `409` messages in `axios.ts` (the current default 409 text is about duplicate usernames; pass the server's Arabic message through for `/attendance/check-out` and `/attendance/absent`). Later: working-hours summary, late marking.
-- **Responsive Behavior:** Mobile (`< sm`): stacked full-width buttons ≥ 44px, history as cards (`block md:hidden`); `md+`: table (`hidden md:block`). No horizontal scroll.
+- **User Actions & State Flow:**
+  - Mount → `GET /attendance/me` (card shows a spinner, buttons hidden until loaded).
+  - Check-in: `navigator.geolocation.getCurrentPosition` (high accuracy, 15 s timeout, text "جاري تحديد موقعك...") → `POST /attendance/check-in` ("جاري تسجيل الحضور...").
+  - Check-out: `POST /attendance/check-out` directly, no geolocation ("جاري تسجيل الانصراف...").
+  - Absent: "تسجيل غياب اليوم" → confirmation `Modal` ("تأكيد تسجيل الغياب", cancel / "تأكيد الغياب" in danger variant, dismissal blocked while the request runs) → `POST /attendance/absent`.
+  - After success, `handleChanged` in `AttendancePage` rebuilds `today` from the returned record and inserts the record at the top of the history, or REPLACES the existing row (a check-out updates today's row and does not add a new one).
+  - `409` on any action: warning `Alert` with the server's Arabic message and a refetch of `GET /attendance/me` so the card matches the server.
+  - Arabic geolocation errors: permission denied, position unavailable, timeout, unsupported browser. Failed initial load shows an `Alert` with "إعادة المحاولة". "Load more" failures show an inline retry.
+- **Future Extension Hooks:** Working-hours summary, late marking, date-range filter and export of the personal history.
+- **Responsive Behavior:** Mobile (`< sm`): stacked full-width buttons ≥ 44px (check-in and absent stack vertically), confirmation modal footer stacks (`flex-col-reverse`), history as cards (`block md:hidden`); `md+`: table (`hidden md:block`). No horizontal scroll.
 
 ---
 
