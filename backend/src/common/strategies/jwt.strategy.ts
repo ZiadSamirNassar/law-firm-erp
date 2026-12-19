@@ -36,7 +36,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
    * @throws UnauthorizedException - If the account is missing or not active.
    */
   async validate(payload: JwtPayload): Promise<AuthUser> {
-    console.log('jwt strategy validate');
     const user = await this.usersRepository.findById(payload.sub);
 
     if (!user || !user.is_active) {
