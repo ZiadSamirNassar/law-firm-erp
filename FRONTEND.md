@@ -29,7 +29,8 @@ Use a calm, authoritative legal aesthetic across all pages:
 ## 4. Folder Structure (`frontend/src/`)
 - `api/` — Axios instance & typed API service modules (`auth.api.ts`, `users.api.ts`, etc.)
 - `context/` — `AuthContext.tsx` managing session state, login, logout, and role helpers
-- `components/` — Reusable UI primitives (`Button`, `Input`, `Modal`, `Badge`, `Spinner`) & Layout wrappers (`PortalLayout`, `DashboardLayout`)
+- `components/` — Reusable UI primitives (`Button`, `Input`, `Select`, `Modal`, `Badge`, `Alert`, `Spinner`, `ComingSoon`, `BackToPortal`, ...) & layout wrappers (`PortalLayout`, `PublicLayout`). A sidebar layout for the Law Firm workspace is **Planned** (see Section 9).
+- `utils/` — Helpers: `session.ts` (sessionStorage), `format.ts` (Arabic dates/times), `list.ts` (`mergeById`)
 - `guards/` — `ProtectedRoute.tsx` and `RoleGuard.tsx`
 - `pages/` — Feature pages organized by domain (`auth/`, `portal/`, `profile/`, `admin/`, `litigation/`, `corporate/`)
 - `types/` — Shared TypeScript interfaces matching backend DTOs
@@ -68,8 +69,10 @@ Every new page added to the system must be documented using this exact schema:
 - **UI Sections & Components:** Welcome heading, responsive card grid: سيستم القضايا, سيستم الشركات, تسجيل الحضور والانصراف (LAWYER/SECRETARY), الملف الشخصي, إدارة الموظفين والمتابعة (ADMIN), مراقبة السيرفر والأداء (ADMIN). Cards for unfinished modules carry a "قريباً" `Badge`. Visibility is driven by the optional `roles` field of each entry in the `CARDS` array.
 - **User Actions & State Flow:** Click a card → navigate to its route. Logout in the Topbar clears `sessionStorage` and navigates to `/login`.
 - **Future Extension Hooks:** Add a card by appending to the `CARDS` array; module-based licensing can filter cards per firm.
+- **Planned change:** the two cards "سيستم القضايا" (`/litigation`) and "سيستم الشركات" (`/corporate`) will be replaced by **one "مكتب المحاماة" (Law Firm) card** that opens the Law Firm workspace (Section 9). Core cards (attendance, profile, admin cards) stay on the portal. Future apps (Gym, Grocery, Pharmacy) will each get their own card and their own database.
 
-### 6.3 Litigation System (Placeholder)
+### 6.3 Litigation System (Placeholder) — Planned
+> Will be superseded by the **Cases** item of the Law Firm sidebar (Section 9).
 - **Page Name & Route:** `Litigation System` — `/litigation`
 - **Access Control:** Any authenticated user.
 - **Layout Wrapper:** `PortalLayout`
@@ -78,7 +81,8 @@ Every new page added to the system must be documented using this exact schema:
 - **User Actions & State Flow:** Back button → `/portal`.
 - **Future Extension Hooks:** Cases, Sessions, Power of Attorney, Fees and Attachments pages will live under `/litigation/*`.
 
-### 6.4 Corporate System (Placeholder)
+### 6.4 Corporate System (Placeholder) — Planned (Phase 2)
+> Will be superseded by the **Companies** item of the Law Firm sidebar (Section 9).
 - **Page Name & Route:** `Corporate System` — `/corporate`
 - **Access Control:** Any authenticated user.
 - **Layout Wrapper:** `PortalLayout`
@@ -227,3 +231,27 @@ The app can be installed from the browser to a phone home screen or a desktop (A
 - **`frontend/index.html`:** links the manifest, the favicons, the Apple touch icon and sets the browser `theme-color`.
 - **Scope:** installability only. No service worker or offline mode is part of this slice; the app still requires a network connection.
 - **Rule:** if an icon or the app name changes, update the manifest and `index.html` together and keep the 192px and 512px PNG icons.
+
+---
+
+## 9. Planned: Law Firm Workspace (NOT IMPLEMENTED)
+
+> **Status: Planned.** Routes below are **proposed** and need confirmation. No backend endpoints exist yet for Clients, POA, Cases or Companies.
+
+### 9.1 Navigation model
+Portal card "مكتب المحاماة" -> Law Firm workspace with a **sidebar** -> each sidebar item opens a **searchable table** -> clicking a row opens a **detail/view page**.
+
+| Sidebar item | List route (proposed) | Detail route (proposed) | Backend status |
+| :-- | :-- | :-- | :-- |
+| العملاء (Clients) | `/law-firm/clients` | `/law-firm/clients/:id` | Planned (DB layer exists) |
+| التوكيلات (POA) | `/law-firm/poa` | `/law-firm/poa/:id` | Planned |
+| القضايا (Cases) | `/law-firm/cases` | `/law-firm/cases/:id` | Planned |
+| الشركات (Companies) | `/law-firm/companies` | `/law-firm/companies/:id` | Planned (Phase 2) |
+
+### 9.2 Standard page schema for these pages
+- **Access Control:** any authenticated user unless a page says otherwise (`ProtectedRoute`).
+- **Layout Wrapper:** a new sidebar layout nested inside `PortalLayout` (name TBD).
+- **UI Sections & Components:** list page = title + "add" button, search input, table (`md+`) / card list (`< md`), pagination or load-more; detail page = header with back link, summary card, related sections (e.g. a client's POAs and attachments).
+- **User Actions & State Flow:** type in search -> list refetches; click row/card -> detail page; loading, empty and error states use `Spinner` / `Alert`.
+- **Responsive Behavior:** follows Section 7; on mobile the sidebar becomes a collapsible menu so the header keeps its minimal layout (7.1); tap targets >= 44px; no horizontal scroll.
+- **Connected Endpoints:** to be defined with each backend slice.

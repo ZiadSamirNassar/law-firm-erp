@@ -1,8 +1,40 @@
 # Law Firm ERP & Management System (نظام إدارة مكاتب المحاماة المتكامل)
 
 **Version:** 1.0 (Phase 1: Core & Litigation Module - المرحلة الأولى: الأساسيات ونظام القضايا)  
-**Architecture:** Modular Monolith (هيكلية موحدة قابلة للتوسع والبيع كـ SaaS مستقبلاً)  
-**Tech Stack:** NestJS, Sequelize ORM, MySQL 8, Docker, React, Tailwind CSS  
+**Architecture:** Modular Monolith (هيكلية موحدة قابلة للتوسع)  
+**Tech Stack:** NestJS, Sequelize ORM (sequelize-typescript), MySQL 8, Docker, React 19 + Vite, Tailwind CSS 4; deployed on Vercel (backend serverless + frontend)
+
+### Documentation Map
+
+| File | Content |
+| :-- | :-- |
+| `README.md` | Overview, business rules, implementation status, environment, project structure |
+| `DATABASE.md` | Tables, columns, indexes, enums, relationships |
+| `README_API_SECTION.md` | REST API reference (Section 6) |
+| `FRONTEND.md` | Frontend architecture, design system, page specs |
+
+### Implementation Status
+
+| Area | DB (model + repository) | API | UI | Status |
+| :-- | :-- | :-- | :-- | :-- |
+| Users & Auth | `users` | `/auth/*`, `/users/*` | `/login`, `/profile`, `/admin/users` | Implemented |
+| Attendance | `attendances` | `/attendance/*` | `/attendance`, admin attendance tab | Implemented |
+| Telegram | `telegram_link_tokens` | `/telegram/*` | `/profile` Telegram card | Implemented |
+| Clients | `clients` | - | - | **Planned** (DB layer only) |
+| Attachments | `attachments` | - | - | **Planned** (DB layer only) |
+| Power of Attorney (POA) | - | - | - | **Planned** |
+| Litigation / Cases | - | - | `/litigation` placeholder | **Planned** |
+| Companies (Corporate) | - | - | `/corporate` placeholder | **Planned** (Phase 2) |
+
+> Modules `clients`, `attachments` and `cases` are registered in `backend/src/app.module.ts`, but no endpoints are documented in `README_API_SECTION.md`; they are treated as Planned until documented there.
+
+### Databases & Applications
+
+The Law Firm application uses **one MySQL database** (`law_firm_erp`) shared by all its modules (Core, Litigation, Companies). Future, unrelated applications (e.g. Gym, Grocery, Pharmacy) will each use their **own separate database** and get their own card in the portal later. They are not part of this schema.
+
+### Law Firm Navigation (Planned)
+
+The portal shows **one "Law Firm" card**. Opening it shows a **sidebar** (Clients, POA, Cases, Companies). Each sidebar item opens a **searchable table**, and each row opens a **detail/view page**. See `FRONTEND.md` Section 9.
 
 ---
 
@@ -18,7 +50,7 @@ The system is architected as a **Modular Monolith**, dividing the platform into 
 
 2. **Litigation / Case Management System - CMS (نظام إدارة القضايا - المرحلة الأولى):** Dedicated to managing court cases, hearing sessions, powers of attorney, and case-related financial fees (يختص بإدارة ملفات القضايا، الجلسات، التوكيلات القانونية، والرسوم القضائية).
 
-3. **Corporate Management System (نظام إدارة الشركات - المرحلة الثانية):** Dedicated to company incorporation, corporate contracts, and general assemblies *(Scheduled for Phase 2)* (يختص بتأسيس الشركات، العقود، والجمعيات العمومية - مخطط للمرحلة الثانية).
+3. **Companies / Corporate Management (نظام إدارة الشركات - المرحلة الثانية) — Planned:** company incorporation, corporate contracts, and general assemblies. It appears as the **"Companies"** item inside the Law Firm sidebar and is not a separate application *(Scheduled for Phase 2)*.
 
 > **Architectural Scalability Note (ملاحظة حول قابلية التوسع):**  
 > Decoupling shared entities (`Users`, `Attendance`, `Clients`, `Attachments`) from domain-specific modules (`Cases`) prevents data duplication and allows seamless integration of the Corporate module in Phase 2, as well as enabling module-based licensing for future law firm clients
@@ -28,11 +60,13 @@ The system is architected as a **Modular Monolith**, dividing the platform into 
 
 ## 2. Global Database Conventions (قواعد عامة لقاعدة البيانات)
 
-* **Primary Keys:** every table uses `INTEGER AUTO_INCREMENT` as its primary key (`id`) (كل الجداول تستخدم رقماً تلقائي الزيادة كمعرف أساسي).
-* **Timestamps:** every table has `created_at` and `updated_at` (كل الجداول تحتوي على تاريخ الإنشاء وتاريخ آخر تحديث).
-* **Database Engine:** MySQL 8.0 (`mysql:8.0` via Docker).
-* **Application-Level Rules:** rules that MySQL cannot enforce natively (e.g. "at least one client per case", "`client_id` OR `guest_client_name`") are enforced in DTO validation and the service layer (القواعد التي لا تفرضها MySQL تُفرض في الـ DTOs والـ Services).
-* **Environment Variables:** secrets (DB credentials, JWT secret) will be moved to `.env` files in an upcoming setup step (سيتم نقل البيانات الحساسة إلى ملفات `.env` في خطوة قادمة).
+* **Table names:** lowercase `snake_case`, plural (`users`, `attendances`, `telegram_link_tokens`); columns are `snake_case` (`underscored: true`).
+* **Primary Keys:** every table uses `INTEGER AUTO_INCREMENT` as its primary key (`id`) (no UUIDs).
+* **Timestamps:** every table has `created_at` and `updated_at` (Sequelize `DATE` = MySQL `DATETIME`). `clients` also has `deleted_at` (soft delete).
+* **Database Engine:** MySQL 8.0, charset `utf8mb4` / `utf8mb4_unicode_ci` (required for Arabic text).
+* **Schema sync:** `synchronize: true` creates missing tables but does **not** alter existing ones. Changes to existing tables need a manual SQL migration under `backend/sql/`.
+* **Application-Level Rules:** rules MySQL cannot enforce natively (e.g. "at least one client per case", `client_id` OR `guest_client_name`, `national_id` OR `passport`) are enforced in DTO validation, Sequelize model validation, and the service layer.
+* **Environment Variables:** secrets and settings are read from environment variables (see Section 4.1); they are no longer hard-coded for the backend.
 
 ---
 
@@ -48,7 +82,7 @@ Manages accounts for lawyers and administrative staff, enforcing role-based acce
 | :----------------- | :--------- | :------------------------- | :-------------------------------------------- |
 | `id`               | Integer    | PK, Auto-Increment         | Unique user identifier (المعرف الفريد للمستخدم) |
 | `name`             | String     | Required                   | Full name of lawyer or staff member (اسم المحامي أو الموظف) |
-| `user_name`        | String     | Required                   | Username for login (اسم المستخدم لتسجيل الدخول) |
+| `user_name`        | String     | Required, Unique           | Username for login (اسم المستخدم لتسجيل الدخول) |
 | `password`         | String     | Required                   | Bcrypt hashed password (كلمة المرور المشفرة)   |
 | `role`             | Enum       | Required                   | `ADMIN`, `LAWYER`, `SECRETARY` (الدور الوظيفي) |
 | `is_active`        | Boolean    | Default: `true`            | Account status: active or suspended (حالة الحساب) |
@@ -87,6 +121,8 @@ A shared daily system capturing exact server timestamps and GPS coordinates on a
 ---
 
 ### Module C: Unified Clients Registry (السجل الموحد للعملاء / الموكلين)
+> **Status: Planned** — DB layer only (`clients` model + repository exist). No endpoints or UI yet.
+
 A centralized client repository serving both the Litigation and Corporate systems
 (قاعدة بيانات مركزية للعملاء تخدم نظام القضايا ونظام الشركات معاً).
 
@@ -109,6 +145,7 @@ A centralized client repository serving both the Litigation and Corporate system
 ---
 
 ### Module D: Case Management System - CMS (نظام إدارة القضايا)
+> **Status: Planned** — no models, endpoints or UI yet (`/litigation` is a placeholder). Table names will follow Section 2 (`cases`, `case_clients`, `case_opponents`, `case_sessions`, `case_fees`, `power_of_attorneys`, `poa_clients`). In the UI, POA and Cases are separate sidebar items.
 
 #### 1. Cases (ملفات القضايا)
 | Field Name     | Data Type | Constraint         | Description |
@@ -148,6 +185,8 @@ A centralized client repository serving both the Litigation and Corporate system
 ---
 
 ### Module E: Unified Attachments System (نظام المرفقات الموحد)
+> **Status: Planned** — DB layer only (`attachments` model + repository exist). `attachable_type` currently supports `CASE | FEE | POA`; `CLIENT` is planned (needs a SQL migration). No upload endpoints or UI yet.
+
 A centralized `Attachments` table implementing a **Polymorphic Association** (`attachable_type` + `attachable_id`) to support unlimited file uploads (each with `document_name` and `file_path`) across **Cases**, **Case Fees**, and **Power of Attorney** records
 (جدول مركزي للمرفقات يتيح رفع عدد غير محدود من المستندات مع تسمية كل مستند).
 
@@ -156,33 +195,65 @@ A centralized `Attachments` table implementing a **Polymorphic Association** (`a
 > * Attachments are **deleted manually** in service code (records and physical files) when their parent case, fee, or POA is deleted (حذف المرفقات يدوياً من الكود عند حذف القضية أو الرسم أو التوكيل).
 
 ---
-
 ## 4. Development Environment (بيئة التشغيل)
 
-Services are defined in `docker-compose.yml`:
+Services are defined in `docker-compose.yml`; all backend modules use the single database `law_firm_erp`:
 
-* **`db`**: MySQL 8.0 (`law_firm_db`) on port `3306`, data persisted in the `db_data` volume.
-* **`backend`**: NestJS app (`law_firm_backend`) on port `3000`, source mounted from `./backend`.
+* **`db`**: MySQL 8.0 (`law_firm_db`), container port `3306` published on host port **`3307`**, utf8mb4, healthcheck, data persisted in the `db_data` volume.
+* **`backend`**: NestJS (`law_firm_backend`) on port `3000`, source mounted from `./backend`, runs `npm run start:dev`; starts after `db` is healthy. Settings come from environment variables (Section 4.1) interpolated by Docker Compose.
+* **`frontend`**: Vite dev server (`law_firm_frontend`) on port `5173`, source mounted from `./frontend`, API base URL from `VITE_API_URL`.
 
-> Current credentials in `docker-compose.yml` are for local development only and will be moved to environment variables (`.env`) in an upcoming step.
+**Production:** backend and frontend are deployed separately on Vercel (`backend/vercel.json` routes all requests to the serverless handler exported by `backend/src/main.ts`; `frontend/vercel.json` rewrites all paths to `index.html`). CORS origins are set in `backend/src/main.ts`.
+
+> `VITE_API_URL` in `docker-compose.yml` currently points to the deployed Vercel backend, so the dockerized frontend talks to production unless changed to `http://localhost:3000`. The `db` service root password is a development-only value.
+
+### 4.1 Environment Variables
+
+| Variable | Used by | Required | Description |
+| :-- | :-- | :-- | :-- |
+| `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DATABASE` | backend | Yes | MySQL connection (`DB_PORT` defaults to 3306) |
+| `DB_SSL` | backend | No | `true` enables TLS with certificate verification |
+| `JWT_SECRET` | backend | Yes | JWT signing secret (the app fails to start without it) |
+| `JWT_EXPIRES_IN_SECONDS` | backend | Yes | Access-token lifetime (set in `docker-compose.yml`) |
+| `APP_TIMEZONE` | backend | Recommended | IANA timezone for attendance (e.g. `Africa/Cairo`) |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_LINK_TOKEN_TTL_MINUTES` | backend | See API 6.4 | Telegram integration |
+| `DEFAULT_ADMIN_USER_NAME`, `DEFAULT_ADMIN_PASSWORD` | backend | No | Override the seeded admin (`admin` / `Admin@123456`) |
+| `OBSERVE_APP_KEY`, `OBSERVE_APP_SECRET` | backend | No | `@nestjs/observe` telemetry keys (placeholders are used if unset) |
+| `PORT` | backend | No | Local listen port (default `3000`) |
+| `VERCEL` | backend | Auto | `1` on Vercel: serverless handler is used instead of `listen()` |
+| `VITE_API_URL` | frontend | No | API base URL (default `http://localhost:3000`) |
 
 ---
 
-## 5. Project Directory Structure (هيكل المشروع المقترح - NestJS)
+## 5. Project Directory Structure (هيكل المشروع الفعلي)
 
 ```text
-src/
-├── config/
-│   └── database.config.ts       # Database & Sequelize setup (إعدادات الاتصال بقاعدة البيانات)
-├── common/
-│   ├── decorators/              # Custom Decorators: @CurrentUser, @Roles (محددات الصلاحيات)
-│   └── guards/                  # RolesGuard & JwtAuthGuard (حماية المسارات)
-├── modules/
-│   ├── auth/                    # Authentication & JWT issuance (تسجيل الدخول والتوكنز)
-│   ├── users/                   # Lawyers & staff management (إدارة المحامين والموظفين)
-│   ├── attendance/              # GPS Location daily check-in (تسجيل الحضور اليومي باللوكيشن)
-│   ├── clients/                 # Unified client registry with Soft Delete (السجل الموحد للعملاء)
-│   ├── attachments/             # Polymorphic file uploads (إدارة رفع وربط الملفات)
-│   ├── cases/                   # Litigation module: Cases, Sessions, Fees, POA, Opponents (نظام القضايا)
-│   └── corporate/               # [Phase 2] Corporate management module (نظام الشركات - المرحلة الثانية)
-└── app.module.ts
+backend/
+├── sql/                         # Manual SQL migrations for existing databases
+└── src/
+    ├── main.ts                  # Bootstrap: CORS, ValidationPipe, local listen + Vercel handler
+    ├── app.module.ts            # Root module, Sequelize (MySQL) connection
+    ├── common/
+    │   ├── constants/           # security.constants.ts
+    │   ├── decorators/          # @CurrentUser, @Roles
+    │   ├── guards/              # JwtAuthGuard, RolesGuard, TelegramWebhookGuard
+    │   ├── interfaces/          # auth-user, safe-user, telegram.types, paginated, attendance
+    │   └── strategies/          # jwt.strategy.ts
+    ├── database/
+    │   ├── models/              # user, attendance, client, attachment, telegram-link-token
+    │   ├── repositories/        # one repository per model
+    │   ├── database.module.ts   # @Global; index.ts exports MODELS / REPOSITORIES
+    │   └── index.ts
+    ├── modules/
+    │   ├── auth/                # Implemented
+    │   ├── users/               # Implemented (+ default admin seeder)
+    │   ├── attendance/          # Implemented
+    │   ├── telegram/            # Implemented
+    │   ├── clients/             # Registered - Planned
+    │   ├── attachments/         # Registered - Planned
+    │   ├── cases/               # Registered - Planned
+    │   └── corporate/           # Not created - Planned (Phase 2, shown as "Companies")
+    └── utils/                   # enums.ts, server-time.ts
+
+frontend/src/                    # api/, components/, context/, guards/, pages/, types/, utils/
+```

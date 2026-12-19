@@ -5,10 +5,11 @@
 
 ### 6.1 Conventions (قواعد عامة)
 
-* **Authentication:** every endpoint except `POST /auth/login` needs the header `Authorization: Bearer <access_token>`.
-* **Roles:** `ADMIN`, `LAWYER`, `SECRETARY`. A role that is not allowed gets `403`.
-* **Validation:** unknown properties in the body are rejected (`400`), and types are auto-transformed.
+* **Authentication:** every endpoint needs `Authorization: Bearer <access_token>` **except** `POST /auth/login`, `POST /telegram/webhook` (public, protected by the optional webhook secret) and `GET /` (public "Hello World" health route).
+* **Roles:** `ADMIN`, `LAWYER`, `SECRETARY`. A role that is not allowed gets `403`. The role is re-read from the database on every request, so role changes take effect immediately.
+* **Validation:** unknown properties in the body are **silently removed** (`whitelist: true`), not rejected; types are auto-transformed. Invalid or missing required fields return `400`.
 * **Passwords** are never returned by any endpoint. Min 8 / max 72 characters.
+* **Implemented endpoints only:** Clients, Power of Attorney, Attachments and Cases endpoints are **Planned** and not documented yet.
 * **Standard error body:**
 
 ```json
@@ -24,10 +25,12 @@ Validation errors return `message` as an array of strings:
 | Status | Meaning |
 | :-- | :-- |
 | `400` | Validation failed / business rule violated |
-| `401` | Missing, invalid or expired token; wrong credentials |
-| `403` | Role not allowed, or account suspended (login) |
+| `401` | Missing, invalid or expired token; wrong credentials; or the token's account no longer exists / is suspended |
+| `403` | Role not allowed, or account suspended (login), or wrong webhook secret |
 | `404` | Record not found |
-| `409` | Duplicate `user_name` |
+| `409` | Conflict: duplicate `user_name`, or an attendance rule violation (message returned in Arabic) |
+| `502` | Telegram rejected the webhook setup request |
+| `503` | Telegram bot is not configured |
 
 > **Default admin:** on first start (empty `users` table) an ADMIN is created and its credentials are printed in the backend logs. Defaults: `admin` / `Admin@123456` (override with `DEFAULT_ADMIN_USER_NAME` / `DEFAULT_ADMIN_PASSWORD`). Change the password right after the first login.
 
@@ -103,7 +106,7 @@ All three fields are required. `confirm_password` must equal `new_password`.
 }
 ```
 `is_active` is optional (defaults to `true`). `role` is one of `ADMIN | LAWYER | SECRETARY`.
-`telegram_chat_id` is **not accepted** here (sending it returns `400`): Telegram is linked later through a separate link action, so new users always start with `telegram_chat_id: null`.
+`telegram_chat_id` is **not part of this request**: if sent it is silently ignored (removed by validation). Telegram is linked later through a separate link action, so new users always start with `telegram_chat_id: null`.
 
 **Response `201`**
 ```json
@@ -119,7 +122,7 @@ All three fields are required. `confirm_password` must equal `new_password`.
 }
 ```
 
-**Errors:** `409` username already used · `400` validation (including unknown fields such as `telegram_chat_id`) · `403` not ADMIN.
+**Errors:** `409` username already used · `400` validation · `403` not ADMIN.
 
 ---
 

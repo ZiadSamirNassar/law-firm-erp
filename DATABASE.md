@@ -6,28 +6,44 @@
 
 ---
 
+## 0. Conventions & Status
+
+* **Scope:** one MySQL database (`law_firm_erp`) for the whole Law Firm app. Future apps (Gym, Grocery, Pharmacy) will use separate databases and are out of scope here.
+* **Physical names:** `snake_case`, plural (`users`, `attendances`, `clients`, `attachments`, `telegram_link_tokens`). Headings below use readable names.
+* **Primary keys:** `INTEGER AUTO_INCREMENT` everywhere (no UUID).
+* **Timestamps:** every table has `created_at` and `updated_at` (`DATETIME`); `clients` also has `deleted_at`.
+* **Status legend:** **Implemented** = Sequelize model exists. **Planned** = documented design, no model yet.
+
+| Table | Status |
+| :-- | :-- |
+| `users`, `attendances`, `telegram_link_tokens` | Implemented (API + UI) |
+| `clients`, `attachments` | Implemented (model + repository only; no API/UI) |
+| `cases`, `case_clients`, `case_opponents`, `case_sessions`, `case_fees`, `power_of_attorneys`, `poa_clients` | **Planned** |
+
+---
+
 ## 1. Core & Shared Tables (الجداول الأساسية المشتركة)
 
-### 1.1 `Users` (المستخدمون والمحامون)
+### 1.1 `users` (المستخدمون والمحامون) — Implemented
 Stores lawyers, secretaries, and system administrators across the firm (يخزن بيانات المحامين والسكرتارية ومديري النظام).
 
 | Column Name       | Data Type          | Constraints           | Description |
 | :---------------- | :----------------- | :-------------------- | :---------- |
-| `id`              | `UUID` / `INTEGER` | `PK, AUTO_INCREMENT`  | Unique user identifier (المعرف الفريد للمستخدم) |
+| `id`              | `INTEGER`          | `PK, AUTO_INCREMENT`  | Unique user identifier (المعرف الفريد للمستخدم) |
 | `name`            | `STRING`           | `NOT NULL`            | Full name of staff member (الاسم الكامل للموظف) |
-| `user_name`       | `String`           | `Required`            | Username for login (اسم المستخدم لتسجيل الدخول) |
+| `user_name`       | `STRING`           | `NOT NULL, UNIQUE`    | Username for login (اسم المستخدم لتسجيل الدخول) |
 | `password`        | `STRING`           | `NOT NULL`            | Bcrypt hashed password (كلمة المرور المشفرة) |
 | `role`            | `ENUM`             | `NOT NULL`            | `'ADMIN'`, `'LAWYER'`, `'SECRETARY'` (الصلاحية) |
-| `telegram_chat_id`| `STRING`           | `NULLABLE, UNIQUE*`   | Telegram ID for automated alerts (معرف تليجرام للتنبيهات) |
-| `is_active`       | `BOOLEAN`          | `DEFAULT: true`       | Account status (حالة تفعيل الحساب) |
-| `created_at`      | `DATE`             | `NOT NULL`            | Record creation timestamp (تاريخ الإنشاء) |
-| `updated_at`      | `DATE`             | `NOT NULL` | Record last update timestamp (تاريخ آخر تحديث) |
+| `is_active`       | `BOOLEAN`          | `NOT NULL, DEFAULT: true` | Account status (حالة تفعيل الحساب) |
+| `telegram_chat_id`| `STRING`           | `NULLABLE, UNIQUE`    | Telegram chat ID for automated alerts (معرف تليجرام للتنبيهات) |
+| `created_at`      | `DATETIME`         | `NOT NULL`            | Record creation timestamp (تاريخ الإنشاء) |
+| `updated_at`      | `DATETIME`         | `NOT NULL`            | Record last update timestamp (تاريخ آخر تحديث) |
 
-> **\*Filtered Unique Index:** `UNIQUE` constraint on `telegram_chat_id` applies only `WHERE telegram_chat_id IS NOT NULL` (تطبيق شرط عدم التكرار فقط في حالة وجود قيمة).
+> **Unique index:** `telegram_chat_id` uses a plain `UNIQUE` index; MySQL allows multiple `NULL` values, so no filtered index is needed (فهرس Unique عادي يكفي لأن MySQL يسمح بأكثر من قيمة `NULL`).
 
 ---
 
-### 1.2 `Attendances` (سجل الحضور والانصراف والغياب اليومي)
+### 1.2 `attendances` (سجل الحضور والانصراف والغياب اليومي) — Implemented
 One row per employee per day. The row is either a **PRESENT** day (GPS check-in, optional check-out) or an **ABSENT** day (يخزن سجلاً واحداً لكل موظف في اليوم: إما يوم حضور أو يوم غياب).
  
 | Column Name | Data Type | Constraints | Description |
@@ -40,10 +56,10 @@ One row per employee per day. The row is either a **PRESENT** day (GPS check-in,
 | `check_out_time` | `TIME` | `NULLABLE` | Server time of check-out; `NULL` until the employee checks out, and always `NULL` when `ABSENT` (وقت الانصراف من السيرفر) |
 | `latitude` | `DECIMAL(10, 8)` | `NULLABLE` | GPS Latitude; `NULL` when `ABSENT` (خط العرض) |
 | `longitude` | `DECIMAL(11, 8)` | `NULLABLE` | GPS Longitude; `NULL` when `ABSENT` (خط الطول) |
-| `created_at` | `DATE` | `NOT NULL` | Row creation timestamp (تاريخ الإنشاء) |
-| `updated_at` | `DATE` | `NOT NULL` | Last update timestamp; changes on check-out (تاريخ آخر تحديث) |
+| `created_at` | `DATETIME` | `NOT NULL` | Row creation timestamp (تاريخ الإنشاء) |
+| `updated_at` | `DATETIME` | `NOT NULL` | Last update timestamp; changes on check-out (تاريخ آخر تحديث) |
  
-> **Index:** Composite Unique Index on `(user_id, date)`: at most ONE record per employee per day, either `PRESENT` or `ABSENT` (سجل واحد فقط لكل موظف في اليوم).
+> **Index:** Composite Unique Index `attendances_user_id_date_unique` on `(user_id, date)`: at most ONE record per employee per day, either `PRESENT` or `ABSENT`. `user_id` is a FK to `users.id` with `ON DELETE CASCADE` (سجل واحد فقط لكل موظف في اليوم).
  
 > **Business Rules (قواعد العمل):**
 > * **Check-in:** creates a `PRESENT` row with `check_in_time`, `latitude`, `longitude`. Rejected if a row already exists today (already checked in, or marked `ABSENT`).
@@ -58,49 +74,73 @@ One row per employee per day. The row is either a **PRESENT** day (GPS check-in,
  
 ---
 
-### 1.3 `Clients` (السجل الموحد للعملاء / الموكلين)
-Centralized registry of registered clients shared between Litigation and Corporate modules (سجل مركزي للعملاء المسجلين يخدم نظام القضايا ونظام الشركات).
+### 1.3 `clients` (السجل الموحد للعملاء / الموكلين) — Implemented (model + repository only)
+Centralized registry of registered clients shared between Litigation and Companies (سجل مركزي للعملاء المسجلين).
 
 | Column Name | Data Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | `UUID` / `INTEGER` | `PK, AUTO_INCREMENT` | Unique client identifier (المعرف الفريد للعميل) |
+| `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Unique client identifier (المعرف الفريد للعميل) |
 | `client_name` | `STRING` | `NOT NULL` | Full legal name (الاسم الكامل للعميل) |
 | `client_phone` | `STRING` | `NOT NULL` | Primary phone number (رقم الهاتف) |
 | `client_address`| `TEXT` | `NULLABLE` | Physical address (العنوان) |
-| `national_id` | `STRING` | `NULLABLE, UNIQUE*` | National ID number (الرقم القومي) |
-| `passport` | `STRING` | `NULLABLE, UNIQUE*` | Passport number (رقم جواز السفر) |
-| `deleted_at` | `DATE` | `NULLABLE` | Sequelize `paranoid` soft-delete column (تاريخ الأرشفة) |
+| `national_id` | `STRING` | `NULLABLE, UNIQUE` | National ID number (الرقم القومي) |
+| `passport` | `STRING` | `NULLABLE, UNIQUE` | Passport number (رقم جواز السفر) |
+| `created_at` | `DATETIME` | `NOT NULL` | Creation timestamp |
+| `updated_at` | `DATETIME` | `NOT NULL` | Last update timestamp |
+| `deleted_at` | `DATETIME` | `NULLABLE` | Sequelize `paranoid` soft-delete column (تاريخ الأرشفة) |
 
 > **Validation & Rules:**
-> * **Check Constraint:** `national_id IS NOT NULL OR passport IS NOT NULL` (إجبارية إدخال الرقم القومي أو جواز السفر).
-> * **Soft Delete (`paranoid: true`):** Deleted clients are hidden from active lists via `deleted_at` while remaining intact inside historical cases (أرشفة العميل عند حذفه للحفاظ على بياناته في القضايا السابقة).
+> * **Identity rule:** `national_id IS NOT NULL OR passport IS NOT NULL`. Currently enforced by **Sequelize model validation only** (`client.model.ts`); there is no database `CHECK` constraint yet.
+> * **Unique indexes:** plain `UNIQUE` (MySQL allows multiple `NULL`).
+> * **Soft Delete (`paranoid: true`):** deleted clients are hidden from active lists via `deleted_at` but stay intact inside historical cases (أرشفة العميل عند حذفه).
+> * **Planned:** `created_by` / `updated_by` columns, a DB `CHECK` for the identity rule, and archived-client restoration flow (see README Module C). No endpoints exist yet.
 
 ---
 
-### 1.4 `Attachments` (جدول المرفقات الموحد - Polymorphic)
-Single unified table storing documents for Cases, Case Fees, and Power of Attorneys (جدول موحد لحفظ المستندات المرفقة للقضايا والفواتير والتوكيلات).
+### 1.4 `attachments` (جدول المرفقات الموحد - Polymorphic) — Implemented (model + repository only)
+Single unified table storing documents for Cases, Case Fees, and Power of Attorneys (جدول موحد لحفظ المستندات المرفقة).
 
 | Column Name | Data Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | `UUID` / `INTEGER` | `PK, AUTO_INCREMENT` | Unique attachment ID (المعرف الفريد للمرفق) |
+| `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Unique attachment ID (المعرف الفريد للمرفق) |
 | `document_name` | `STRING` | `NOT NULL` | User-defined document title (اسم المستند) |
-| `file_path` | `STRING` | `NOT NULL` | Storage path or URL (مسار الملف على السيرفر) |
-| `attachable_type`| `ENUM` | `NOT NULL` | `'CASE'`, `'FEE'`, `'POA'` (نوع الكيان التابع له الملف) |
-| `attachable_id` | `UUID` / `INTEGER` | `NOT NULL` | ID of the parent record (معرف القضية أو الفاتورة أو التوكيل) |
-| `created_at` | `DATE` | `NOT NULL` | Upload timestamp (تاريخ الرفع) |
+| `file_path` | `STRING` | `NOT NULL` | Storage path or URL (مسار الملف) |
+| `attachable_type`| `ENUM` | `NOT NULL` | Currently `'CASE'`, `'FEE'`, `'POA'`; `'CLIENT'` is **Planned** (needs a migration) |
+| `attachable_id` | `INTEGER` | `NOT NULL` | ID of the parent record (no real FK; the service layer must verify it) |
+| `created_at` | `DATETIME` | `NOT NULL` | Upload timestamp (تاريخ الرفع) |
+| `updated_at` | `DATETIME` | `NOT NULL` | Last update timestamp |
 
-> **Index:** Composite Index on `(attachable_type, attachable_id)` for fast document retrieval (فهرس مركب لتسريع جلب مرفقات أي سجل).
+> **Index:** Composite Index `attachments_attachable_idx` on `(attachable_type, attachable_id)` (فهرس مركب لتسريع جلب مرفقات أي سجل).
 
 ---
 
-## 2. Litigation / Case Management Tables (جداول نظام القضايا)
+### 1.5 `telegram_link_tokens` (ربط حسابات التيليجرام بالمستخدمين) — Implemented
+Short-lived, single-use tokens that link a Telegram chat to a user. Only the SHA-256 hash is stored.
+
+| Column Name | Data Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Unique token identifier |
+| `user_id` | `INTEGER` | `FK -> users.id, NOT NULL, ON DELETE CASCADE` | Owner of the token |
+| `token_hash` | `STRING(64)` | `NOT NULL, UNIQUE` | SHA-256 hex digest of the raw token |
+| `expires_at` | `DATETIME` | `NOT NULL` | Expiration timestamp (default TTL 10 minutes) |
+| `used_at` | `DATETIME` | `NULLABLE` | When the token was consumed |
+| `created_at` | `DATETIME` | `NOT NULL` | Creation timestamp |
+| `updated_at` | `DATETIME` | `NOT NULL` | Last update timestamp |
+
+> **Rules:** a user has at most one valid link at a time (old tokens are deleted when a new one is generated). Expiry and single-use are checked at consumption time (`used_at IS NULL AND expires_at > now`, atomic update).
+
+---
+
+## 2. Litigation / Case Management Tables (جداول نظام القضايا) — Planned
+
+> **Status: Planned.** None of the tables in this section has a model yet. Planned physical names: `cases`, `case_clients`, `case_opponents`, `case_sessions`, `case_fees`, `power_of_attorneys`, `poa_clients`. All IDs are `INTEGER AUTO_INCREMENT` (read "UUID / INTEGER" below as `INTEGER`), and every table also has `created_at` / `updated_at`.
 
 ### 2.1 `Cases` (القضايا)
 Core table holding lawsuit details (الجدول الرئيسي لتفاصيل القضايا).
 
 | Column Name | Data Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | `UUID` / `INTEGER` | `PK, AUTO_INCREMENT` | Unique case identifier (المعرف الفريد للقضية) |
+| `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Unique case identifier (المعرف الفريد للقضية) |
 | `case_number` | `STRING` | `NOT NULL` | Official court case number (رقم القضية) |
 | `case_date` | `STRING` | `NOT NULL` | Case year supporting text like `'2025/م'` (سنة القضية) |
 | `case_type` | `STRING` | `NOT NULL` | Type of lawsuit (نوع القضية) |
@@ -117,9 +157,9 @@ Resolves the Many-to-Many relationship between `Cases` and `Clients`, supporting
 
 | Column Name | Data Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | `UUID` / `INTEGER` | `PK, AUTO_INCREMENT` | Unique row ID (المعرف الفريد) |
-| `case_id` | `UUID` / `INTEGER` | `FK -> Cases.id, NOT NULL` | Reference to Case (معرف القضية) |
-| `client_id` | `UUID` / `INTEGER` | `FK -> Clients.id, NULLABLE` | Populated if client is registered (معرف العميل المسجل) |
+| `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Unique row ID (المعرف الفريد) |
+| `case_id` | `INTEGER` | `FK -> Cases.id, NOT NULL` | Reference to Case (معرف القضية) |
+| `client_id` | `INTEGER` | `FK -> Clients.id, NULLABLE` | Populated if client is registered (معرف العميل المسجل) |
 | `guest_client_name`| `STRING` | `NULLABLE` | Populated if client is unregistered (اسم الموكل غير المسجل) |
 | `client_state` | `STRING` | `NOT NULL` | Legal capacity in case, e.g., Plaintiff (صفة/حالة الموكل) |
 
@@ -132,8 +172,8 @@ Stores one or more opponents per case as plain text names with their legal capac
 
 | Column Name | Data Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | `UUID` / `INTEGER` | `PK, AUTO_INCREMENT` | Unique opponent row ID (المعرف الفريد) |
-| `case_id` | `UUID` / `INTEGER` | `FK -> Cases.id, NOT NULL` | Reference to Case (معرف القضية) |
+| `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Unique opponent row ID (المعرف الفريد) |
+| `case_id` | `INTEGER` | `FK -> Cases.id, NOT NULL` | Reference to Case (معرف القضية) |
 | `opponent_name` | `STRING` | `NOT NULL` | Full name of opponent (اسم الخصم) |
 | `opponent_state`| `STRING` | `NULLABLE` | Legal capacity of opponent (صفة/حالة الخصم) |
 
@@ -144,8 +184,8 @@ Chronological log of court hearings and decisions per case (سجل الجلسا�
 
 | Column Name | Data Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | `UUID` / `INTEGER` | `PK, AUTO_INCREMENT` | Unique session ID (المعرف الفريد للجلسة) |
-| `case_id` | `UUID` / `INTEGER` | `FK -> Cases.id, NOT NULL` | Reference to Case (معرف القضية) |
+| `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Unique session ID (المعرف الفريد للجلسة) |
+| `case_id` | `INTEGER` | `FK -> Cases.id, NOT NULL` | Reference to Case (معرف القضية) |
 | `session_date` | `DATEONLY` | `NOT NULL` | Hearing date (تاريخ الجلسة) |
 | `session_time` | `TIME` | `NOT NULL` | Hearing time (وقت الجلسة) |
 | `session_status`| `STRING` | `NULLABLE` | Current status of session (حالة الجلسة) |
@@ -160,8 +200,8 @@ Financial invoices linked directly to cases (الفواتير والمطالبا
 
 | Column Name | Data Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | `UUID` / `INTEGER` | `PK, AUTO_INCREMENT` | Unique invoice ID (المعرف الفريد للفاتورة) |
-| `case_id` | `UUID` / `INTEGER` | `FK -> Cases.id, NOT NULL` | Reference to Case (معرف القضية) |
+| `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Unique invoice ID (المعرف الفريد للفاتورة) |
+| `case_id` | `INTEGER` | `FK -> Cases.id, NOT NULL` | Reference to Case (معرف القضية) |
 | `fees_amount` | `DECIMAL(10, 2)`| `NOT NULL` | Invoice monetary amount (قيمة الفاتورة) |
 | `fees_date` | `DATEONLY` | `NOT NULL` | Invoice issue date (تاريخ الفاتورة) |
 | `fees_description`| `TEXT` | `NULLABLE` | Multi-line billing details (بيان الفاتورة) |
@@ -173,7 +213,7 @@ Official powers of attorney issued by clients to the law firm (سجل التوك
 
 | Column Name | Data Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | `UUID` / `INTEGER` | `PK, AUTO_INCREMENT` | Unique POA identifier (المعرف الفريد للتوكيل) |
+| `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Unique POA identifier (المعرف الفريد للتوكيل) |
 | `power_number` | `STRING` | `NOT NULL` | Official POA number (رقم التوكيل) |
 | `power_letter` | `STRING` | `NOT NULL` | Official POA letter/code (حرف التوكيل) |
 | `power_date` | `DATEONLY` | `NOT NULL` | Date of issuance (تاريخ التوكيل) |
@@ -185,40 +225,26 @@ Resolves the Many-to-Many relationship between `PowerOfAttorneys` and `Clients`,
 
 | Column Name | Data Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | `UUID` / `INTEGER` | `PK, AUTO_INCREMENT` | Unique row ID (المعرف الفريد) |
-| `poa_id` | `UUID` / `INTEGER` | `FK -> PowerOfAttorneys.id, NOT NULL` | Reference to POA (معرف التوكيل) |
-| `client_id` | `UUID` / `INTEGER` | `FK -> Clients.id, NULLABLE` | Populated if client is registered (معرف العميل المسجل) |
+| `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Unique row ID (المعرف الفريد) |
+| `poa_id` | `INTEGER` | `FK -> PowerOfAttorneys.id, NOT NULL` | Reference to POA (معرف التوكيل) |
+| `client_id` | `INTEGER` | `FK -> Clients.id, NULLABLE` | Populated if client is registered (معرف العميل المسجل) |
 | `guest_client_name`| `STRING` | `NULLABLE` | Populated if grantor is unregistered (اسم الموكل غير المسجل) |
 
 > **Validation:** Either `client_id` OR `guest_client_name` MUST be provided (`NOT NULL`) (يجب وجود معرف عميل مسجل أو اسم موكل نصي).
 
 ---
-### 2.7.1 `TelegramLinkToken` (جدول ربط حسابات التيليجرام بالمستخدمين)
-
-| Column Name | Data Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Unique token identifier (المعرف الفريد للتوكين) |
-| `user_id` | `INTEGER` | `FK -> Users.id, NOT NULL` | Reference to the user (معرف المستخدم) |
-| `token_hash` | `STRING` | `NOT NULL` | SHA-256 hash of the token |
-| `expires_at` | `TIMESTAMP` | `NOT NULL` | Expiration timestamp (تاريخ انتهاء الصلاحية) |
-| `used_at` | `TIMESTAMP` | `NULLABLE` | When the token was used (تاريخ استخدام التوكن) |
-| `created_at` | `TIMESTAMP` | `NOT NULL` | Creation timestamp (تاريخ الإنشاء) |
-| `updated_at` | `TIMESTAMP` | `NOT NULL` | Last update timestamp (تاريخ آخر تحديث) |
-
-> **Validation:** `expires_at` MUST be in the future (يجب أن يكون تاريخ الانتهاء في المستقبل).
-
----
 
 ## 3. Entity Relationships Matrix (ملخص العلاقات بين الجداول)
 
-| Source Table | Target Table | Cardinality | Foreign Key & Behavior |
-| :--- | :--- | :--- | :--- |
-| `Users` | `Attendances` | `1 : N` | `Attendances.user_id` -> `Users.id` (Cascade Delete) |
-| `Cases` | `CaseClients` | `1 : N` | `CaseClients.case_id` -> `Cases.id` (Cascade Delete) |
-| `Clients` | `CaseClients` | `1 : N` | `CaseClients.client_id` -> `Clients.id` (Preserved via Soft Delete) |
-| `Cases` | `CaseOpponents` | `1 : N` | `CaseOpponents.case_id` -> `Cases.id` (Cascade Delete) |
-| `Cases` | `CaseSessions` | `1 : N` | `CaseSessions.case_id` -> `Cases.id` (Cascade Delete) |
-| `Cases` | `CaseFees` | `1 : N` | `CaseFees.case_id` -> `Cases.id` (Cascade Delete) |
-| `PowerOfAttorneys` | `PoaClients` | `1 : N` | `PoaClients.poa_id` -> `PowerOfAttorneys.id` (Cascade Delete) |
-| `Clients` | `PoaClients` | `1 : N` | `PoaClients.client_id` -> `Clients.id` (Preserved via Soft Delete) |
-| `Cases / CaseFees / POA` | `Attachments` | `1 : N` (Polymorphic) | `Attachments.attachable_id` + `attachable_type` |
+| Source Table | Target Table | Cardinality | Foreign Key & Behavior | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| `users` | `attendances` | `1 : N` | `attendances.user_id` -> `users.id` (Cascade Delete) | Implemented |
+| `users` | `telegram_link_tokens` | `1 : N` | `telegram_link_tokens.user_id` -> `users.id` (Cascade Delete) | Implemented |
+| `cases` | `case_clients` | `1 : N` | `case_clients.case_id` -> `cases.id` (Cascade Delete) | Planned |
+| `clients` | `case_clients` | `1 : N` | `case_clients.client_id` -> `clients.id` (Preserved via Soft Delete) | Planned |
+| `cases` | `case_opponents` | `1 : N` | `case_opponents.case_id` -> `cases.id` (Cascade Delete) | Planned |
+| `cases` | `case_sessions` | `1 : N` | `case_sessions.case_id` -> `cases.id` (Cascade Delete) | Planned |
+| `cases` | `case_fees` | `1 : N` | `case_fees.case_id` -> `cases.id` (Cascade Delete) | Planned |
+| `power_of_attorneys` | `poa_clients` | `1 : N` | `poa_clients.poa_id` -> `power_of_attorneys.id` (Cascade Delete) | Planned |
+| `clients` | `poa_clients` | `1 : N` | `poa_clients.client_id` -> `clients.id` (Preserved via Soft Delete) | Planned |
+| `cases / case_fees / power_of_attorneys` | `attachments` | `1 : N` (Polymorphic) | `attachable_id` + `attachable_type` (no DB FK) | Planned (table exists) |
