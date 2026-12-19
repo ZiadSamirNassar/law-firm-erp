@@ -16,8 +16,7 @@ import {
 } from './modules/index.js';
 import 'mysql2';
 
-// NOTE: feature modules (auth, users, attendance, clients, attachments,
-// notifications, cases) are intentionally not imported yet. They will be
+// NOTE: feature modules (clients, attachments, cases) are intentionally not imported yet. They will be
 // re-added one by one as each module is built.
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -65,9 +64,10 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
               }
             : {},
         autoLoadModels: true,
-        synchronize: true,
+        synchronize: false,
         retryAttempts: 10,
         retryDelay: 3000,
+        pool: { max: 1, min: 0, idle: 10000 },
       }),
 
     }),
