@@ -6,19 +6,30 @@ SELECT id FROM clients WHERE national_id IS NULL AND passport IS NULL;
 -- 1) clients: audit columns + identity CHECK (MySQL 8.0.16+)
 ALTER TABLE clients
   ADD COLUMN created_by INT NULL,
-  ADD COLUMN updated_by INT NULL,
-  ADD CONSTRAINT fk_clients_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
-  ADD CONSTRAINT fk_clients_updated_by FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL,
-  ADD CONSTRAINT clients_identity_check CHECK (national_id IS NOT NULL OR passport IS NOT NULL);
+  ADD COLUMN updated_by INT NULL;
+
+ALTER TABLE clients
+  ADD CONSTRAINT fk_clients_created_by
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_clients_updated_by
+    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL;
+
+ALTER TABLE clients
+  ADD CONSTRAINT clients_identity_check
+    CHECK (national_id IS NOT NULL OR passport IS NOT NULL);
 
 -- 2) attachments: CLIENT type, audit columns, soft delete
 ALTER TABLE attachments
   MODIFY COLUMN attachable_type ENUM('CASE','FEE','POA','CLIENT') NOT NULL,
   ADD COLUMN created_by INT NULL,
   ADD COLUMN updated_by INT NULL,
-  ADD COLUMN deleted_at DATETIME NULL,
-  ADD CONSTRAINT fk_attachments_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
-  ADD CONSTRAINT fk_attachments_updated_by FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL;
+  ADD COLUMN deleted_at DATETIME NULL;
+
+ALTER TABLE attachments
+  ADD CONSTRAINT fk_attachments_created_by
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_attachments_updated_by
+    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL;
 
 -- 3) power_of_attorneys
 CREATE TABLE power_of_attorneys (
