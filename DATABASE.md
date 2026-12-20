@@ -17,8 +17,8 @@
 | Table | Status |
 | :-- | :-- |
 | `users`, `attendances`, `telegram_link_tokens` | Implemented (API + UI) |
-| `clients`, `attachments`, `power_of_attorneys`, `poa_clients` | Implemented (backend API; no UI yet) |
-| `cases`, `case_clients`, `case_opponents`, `case_sessions`, `case_fees`, `power_of_attorneys`, `poa_clients` | **Planned** |
+| `clients`, `power_of_attorneys`, `poa_clients`, `attachments` | Implemented (API + UI) |
+| `cases`, `case_clients`, `case_opponents`, `case_sessions`, `case_fees` | **Planned** |
 
 ---
 
@@ -74,7 +74,7 @@ One row per employee per day. The row is either a **PRESENT** day (GPS check-in,
  
 ---
 
-### 1.3 `clients` (السجل الموحد للعملاء / الموكلين) — Implemented (model + repository only)
+### 1.3 `clients` (السجل الموحد للعملاء / الموكلين) — Implemented (API + UI)
 Centralized registry of registered clients shared between Litigation and Companies (سجل مركزي للعملاء المسجلين).
 
 | Column Name | Data Type | Constraints | Description |
@@ -96,11 +96,11 @@ Centralized registry of registered clients shared between Litigation and Compani
 > **Archived clients keep their unique values**: `national_id` / `passport` of an archived client still occupy the UNIQUE index (this is what the restore flow relies on).
 > * **Unique indexes:** plain `UNIQUE` (MySQL allows multiple `NULL`).
 > * **Soft Delete (`paranoid: true`):** deleted clients are hidden from active lists via `deleted_at` but stay intact inside historical cases (أرشفة العميل عند حذفه).
-> * **Planned:** `created_by` / `updated_by` columns, a DB `CHECK` for the identity rule, and archived-client restoration flow (see README Module C). No endpoints exist yet.
+> `created_by` / `updated_by`, the `clients_identity_check` CHECK and the archived-client restore flow are implemented (`POST /clients` returns `restored`, `matched_by`, `restored_attachments`).
 
 ---
 
-### 1.4 `attachments` (جدول المرفقات الموحد - Polymorphic) — Implemented (model + repository only)
+### 1.4 `attachments` (جدول المرفقات الموحد - Polymorphic) — Implemented (API + UI)
 Single unified table storing documents for Cases, Case Fees, and Power of Attorneys (جدول موحد لحفظ المستندات المرفقة).
 
 | Column Name | Data Type | Constraints | Description |
@@ -115,6 +115,7 @@ Single unified table storing documents for Cases, Case Fees, and Power of Attorn
 | `created_by` / `updated_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Audit |
 | `deleted_at` | `DATETIME` | `NULLABLE` | Soft delete (`paranoid`). Archiving a client soft-deletes its attachments; restoring the client restores only those archived with it. Physical files are never deleted on soft delete. |
 > `file_path` stores the **storage key** (not a URL). Download links are signed and temporary.
+> `POST /attachments` stores **one file per request** (`attachable_type` = `CLIENT` | `POA`). Multi-document uploads (e.g. national ID front + back) are separate requests, each with its own row.
 
 > **Index:** Composite Index `attachments_attachable_idx` on `(attachable_type, attachable_id)` (فهرس مركب لتسريع جلب مرفقات أي سجل).
 
@@ -139,7 +140,7 @@ Short-lived, single-use tokens that link a Telegram chat to a user. Only the SHA
 
 ## 2. Litigation / Case Management Tables (جداول نظام القضايا) — Planned
 
-> **Status: Planned.** None of the tables in this section has a model yet. Planned physical names: `cases`, `case_clients`, `case_opponents`, `case_sessions`, `case_fees`, `power_of_attorneys`, `poa_clients`. All IDs are `INTEGER AUTO_INCREMENT` (read "UUID / INTEGER" below as `INTEGER`), and every table also has `created_at` / `updated_at`.
+> **Status:** `cases`, `case_clients`, `case_opponents`, `case_sessions`, `case_fees` are **Planned** (no model yet). `power_of_attorneys` and `poa_clients` (2.6, 2.7) are **Implemented**. All IDs are `INTEGER AUTO_INCREMENT`; every table has `created_at` / `updated_at`.
 
 ### 2.1 `Cases` (القضايا)
 Core table holding lawsuit details (الجدول الرئيسي لتفاصيل القضايا).
@@ -260,5 +261,5 @@ Resolves the Many-to-Many relationship between `PowerOfAttorneys` and `Clients`,
 | `cases` | `case_fees` | `1 : N` | `case_fees.case_id` -> `cases.id` (Cascade Delete) | Planned |
 | `power_of_attorneys` | `poa_clients` | `1 : N` | `poa_clients.poa_id` -> `power_of_attorneys.id` (Cascade Delete) | Implemented |
 | `clients` | `poa_clients` | `1 : N` | `poa_clients.client_id` -> `clients.id` (Preserved via Soft Delete) | Implemented |
-| `clients / power_of_attorneys` | `attachments` | `1 : N` (Polymorphic) | `attachable_*` (no FK) | Implemented |
-| `cases / case_fees / power_of_attorneys` | `attachments` | `1 : N` (Polymorphic) | `attachable_id` + `attachable_type` (no DB FK) | Planned (table exists) |
+| `clients / power_of_attorneys` | `attachments` | `1 : N` (Polymorphic) | `attachable_*` (no FK) | Implemented (CLIENT, POA) |
+| `cases / case_fees / power_of_attorneys` | `attachments` | `1 : N` (Polymorphic) | `attachable_id` + `attachable_type` (no DB FK) | Planned (CASE, FEE) |

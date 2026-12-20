@@ -29,7 +29,7 @@ Use a calm, authoritative legal aesthetic across all pages:
 ## 4. Folder Structure (`frontend/src/`)
 - `api/` — Axios instance & typed API service modules (`auth.api.ts`, `users.api.ts`, etc.)
 - `context/` — `AuthContext.tsx` managing session state, login, logout, and role helpers
-- `components/` — Reusable UI primitives (`Button`, `Input`, `Select`, `Modal`, `Badge`, `Alert`, `Spinner`, `ComingSoon`, `BackToPortal`, ...) & layout wrappers (`PortalLayout`, `PublicLayout`). A sidebar layout for the Law Firm workspace is **Planned** (see Section 9).
+- `components/` — Reusable UI primitives (`Button`, `Input`, `Select`, `Modal`, `Badge`, `Alert`, `Spinner`, `ComingSoon`, `BackToPortal`, ...) & Layouts: `PortalLayout`, `PublicLayout`, `LawFirmLayout` (sidebar workspace nested inside `PortalLayout`). Shared extras: `Pagination`, `ConfirmModal`. Hooks in `utils/`: `useLoad`, `usePagedSearch`. Law Firm pages live in `pages/law-firm/`.
 - `utils/` — Helpers: `session.ts` (sessionStorage), `format.ts` (Arabic dates/times), `list.ts` (`mergeById`)
 - `guards/` — `ProtectedRoute.tsx` and `RoleGuard.tsx`
 - `pages/` — Feature pages organized by domain (`auth/`, `portal/`, `profile/`, `admin/`, `litigation/`, `corporate/`)
@@ -66,13 +66,14 @@ Every new page added to the system must be documented using this exact schema:
 - **Access Control:** Any authenticated user (`ProtectedRoute`). Cards are filtered by role: users + server-health cards for `ADMIN` only; the attendance card for `LAWYER` and `SECRETARY` only (hidden from `ADMIN`).
 - **Layout Wrapper:** `PortalLayout` (Topbar: brand + compact logout on mobile; user name and role badge appear from `sm`)
 - **Connected Endpoints:** None (reads user from `AuthContext`).
-- **UI Sections & Components:** Welcome heading, responsive card grid: سيستم القضايا, سيستم الشركات, تسجيل الحضور والانصراف (LAWYER/SECRETARY), الملف الشخصي, إدارة الموظفين والمتابعة (ADMIN), مراقبة السيرفر والأداء (ADMIN). Cards for unfinished modules carry a "قريباً" `Badge`. Visibility is driven by the optional `roles` field of each entry in the `CARDS` array.
+- **UI Sections & Components:** Welcome heading, card grid: إدارة مكاتب المحاماة (`/law-firm`, everyone), تسجيل الحضور والانصراف (LAWYER/SECRETARY), الملف الشخصي, إدارة الموظفين والمتابعة (ADMIN), مراقبة السيرفر والأداء (ADMIN, "قريباً").
+- **Implemented:** the old cases/corporate cards were replaced by ONE "إدارة مكاتب المحاماة" card. `/litigation` and `/corporate` redirect to `/law-firm/cases` and `/law-firm/companies`. Future apps (Gym, Grocery, Pharmacy) get their own card and database.
 - **User Actions & State Flow:** Click a card → navigate to its route. Logout in the Topbar clears `sessionStorage` and navigates to `/login`.
 - **Future Extension Hooks:** Add a card by appending to the `CARDS` array; module-based licensing can filter cards per firm.
 - **Planned change:** the two cards "سيستم القضايا" (`/litigation`) and "سيستم الشركات" (`/corporate`) will be replaced by **one "مكتب المحاماة" (Law Firm) card** that opens the Law Firm workspace (Section 9). Core cards (attendance, profile, admin cards) stay on the portal. Future apps (Gym, Grocery, Pharmacy) will each get their own card and their own database.
 
 ### 6.3 Litigation System (Placeholder) — Planned
-> Will be superseded by the **Cases** item of the Law Firm sidebar (Section 9).
+> Superseded: now the **القضايا** / **الشركات** sidebar placeholders (6.13). The old routes redirect.
 - **Page Name & Route:** `Litigation System` — `/litigation`
 - **Access Control:** Any authenticated user.
 - **Layout Wrapper:** `PortalLayout`
@@ -82,7 +83,7 @@ Every new page added to the system must be documented using this exact schema:
 - **Future Extension Hooks:** Cases, Sessions, Power of Attorney, Fees and Attachments pages will live under `/litigation/*`.
 
 ### 6.4 Corporate System (Placeholder) — Planned (Phase 2)
-> Will be superseded by the **Companies** item of the Law Firm sidebar (Section 9).
+> Superseded: now the **القضايا** / **الشركات** sidebar placeholders (6.13). The old routes redirect.
 - **Page Name & Route:** `Corporate System` — `/corporate`
 - **Access Control:** Any authenticated user.
 - **Layout Wrapper:** `PortalLayout`
@@ -178,6 +179,45 @@ Every new page added to the system must be documented using this exact schema:
 
 ---
 
+### 6.9 Law Firm Workspace Layout
+- **Route:** `/law-firm` (index → `/law-firm/clients`). **Access:** any authenticated user. **Layout Wrapper:** `LawFirmLayout` inside `PortalLayout`.
+- **UI:** sidebar items العملاء, التوكيلات, القضايا (قريباً), الشركات (قريباً), plus "العودة إلى البوابة". Below `md` the sidebar collapses into a full-width "قائمة مكتب المحاماة" button (header stays minimal per 7.1); from `md` it is a sticky 14rem column.
+- **Responsive Behavior:** tap targets ≥ 44px, `min-w-0` content column, no horizontal scroll.
+
+---
+
+### 6.10 Clients List
+- **Route:** `/law-firm/clients`. **Access:** any authenticated user.
+- **Connected Endpoints:** `GET /clients?q&page&limit` → `{ items, pagination }`; `POST /clients` → `{ message, restored, matched_by, restored_attachments, client }`.
+- **UI:** title + "إضافة عميل", search input (400ms debounce, resets to page 1), cards `< md` / table `md+`, `Pagination`, `ClientFormModal`.
+- **Flow:** create → client-side checks (name, phone, national_id OR passport) → submit once (button locked) → navigate to detail with a success banner; if `restored = true` the detail shows a **warning banner** ("وُجد عميل مؤرشف بنفس ... وتمت استعادته"). `409` shows the Arabic conflict message (duplicate active client, or national_id and passport belonging to two different clients) with the server text as detail lines.
+
+---
+
+### 6.11 Client Detail
+- **Route:** `/law-firm/clients/:id`. **Access:** any authenticated user; archive button ADMIN only.
+- **Connected Endpoints:** `GET /clients/:id` → `{ client, attachments, poas }`; `PATCH /clients/:id` (empty optional fields sent as `null`); `DELETE /clients/:id` (ADMIN).
+- **UI:** info card, POAs list (links to `/law-firm/poas/:id`), `AttachmentsSection type="CLIENT"`, edit modal, archive `ConfirmModal`.
+
+---
+
+### 6.12 POAs (List, Create, Detail)
+- **Routes:** `/law-firm/poas`, `/law-firm/poas/:id`. **Access:** any authenticated user; archive ADMIN only.
+- **Connected Endpoints:** `GET /poas?q&page&limit`, `POST /poas`, `GET /poas/:id`, `DELETE /poas/:id`.
+- **Create rules (client-side, mirrors the API):** number, letter, date required; ≥ 1 party; each party is exactly one of a registered client (picked with `ClientPicker`, search by name/national_id/passport) or a guest name; the same `client_id` cannot repeat (already-used clients are disabled in the picker). `409` → "يوجد توكيل بنفس الرقم والحرف والتاريخ" (archived POAs count).
+- **Detail:** info card, parties (registered → link to the client page), `AttachmentsSection type="POA"`, archive.
+
+---
+
+### 6.13 Attachments (component) and Placeholders
+- **Component:** `pages/law-firm/components/AttachmentsSection.tsx`, used by client and POA detail pages. **Endpoints:** `GET /attachments?attachable_type&attachable_id`, `POST /attachments` (multipart, **one file per request**), `GET /attachments/:id` (temporary `url`, 10 min), `DELETE /attachments/:id` (ADMIN).
+- **Upload flow:** pick one or many files → client checks (pdf/jpeg/png/webp, ≤ 4MB) → each file gets an editable `document_name` → "رفع" sends **one request per file sequentially** (front/back of an ID = two files); failed files stay in the list with their error and can be retried; button locked while uploading.
+- **View:** opens the signed URL in a new tab (`noopener`, https only); popup-blocked fallback shows an "فتح الملف" link. **Delete:** ADMIN only, confirmation modal.
+- **Errors (`axios.ts`):** `413` "حجم الملف أكبر من 4MB"; `502` storage unreachable; `503` storage not configured (on `/attachments` and `/clients`); `409` on `/clients` and `/poas` have dedicated Arabic messages.
+- **Placeholders:** `/law-firm/cases` (القضايا) and `/law-firm/companies` (الشركات, Phase 2) use `ComingSoon`.
+
+---
+
 ## 7. Mobile-First & Responsive Standards (MANDATORY for every slice)
 
 Lawyers use this system on phones in court and on laptops in the office. Every page and component is designed for mobile first, then enhanced with `sm:` / `md:` / `lg:` utilities. Breakpoints: `sm` = 640px, `md` = 768px, `lg` = 1024px.
@@ -233,27 +273,6 @@ The app can be installed from the browser to a phone home screen or a desktop (A
 - **Rule:** if an icon or the app name changes, update the manifest and `index.html` together and keep the 192px and 512px PNG icons.
 
 ---
+## 9. Law Firm Workspace (Implemented: Clients, POA, Attachments; Placeholders: Cases, Companies)
 
-## 9. Planned: Law Firm Workspace (NOT IMPLEMENTED)
-
-> **Status: Planned.** Routes below are **proposed** and need confirmation. No backend endpoints exist yet for Clients, POA, Cases or Companies.
-
-### 9.1 Navigation model
-> Backend for Clients / POA / Attachments is implemented (see README_API_SECTION.md 6.6–6.8). The UI is still planned. **File upload controls must stay disabled/gated** until the app runs on the firm's own server. The axios error map needs a `413` message ("حجم الملف أكبر من 4MB") and `502`/`503` storage messages when the upload UI is built.
-
-Portal card "مكتب المحاماة" -> Law Firm workspace with a **sidebar** -> each sidebar item opens a **searchable table** -> clicking a row opens a **detail/view page**.
-
-| Sidebar item | List route (proposed) | Detail route (proposed) | Backend status |
-| :-- | :-- | :-- | :-- |
-| العملاء (Clients) | `/law-firm/clients` | `/law-firm/clients/:id` | Planned (DB layer exists) |
-| التوكيلات (POA) | `/law-firm/poa` | `/law-firm/poa/:id` | Planned |
-| القضايا (Cases) | `/law-firm/cases` | `/law-firm/cases/:id` | Planned |
-| الشركات (Companies) | `/law-firm/companies` | `/law-firm/companies/:id` | Planned (Phase 2) |
-
-### 9.2 Standard page schema for these pages
-- **Access Control:** any authenticated user unless a page says otherwise (`ProtectedRoute`).
-- **Layout Wrapper:** a new sidebar layout nested inside `PortalLayout` (name TBD).
-- **UI Sections & Components:** list page = title + "add" button, search input, table (`md+`) / card list (`< md`), pagination or load-more; detail page = header with back link, summary card, related sections (e.g. a client's POAs and attachments).
-- **User Actions & State Flow:** type in search -> list refetches; click row/card -> detail page; loading, empty and error states use `Spinner` / `Alert`.
-- **Responsive Behavior:** follows Section 7; on mobile the sidebar becomes a collapsible menu so the header keeps its minimal layout (7.1); tap targets >= 44px; no horizontal scroll.
-- **Connected Endpoints:** to be defined with each backend slice.
+See 6.9–6.13. Route table: `/law-firm/clients`, `/law-firm/clients/:id`, `/law-firm/poas`, `/law-firm/poas/:id`, `/law-firm/cases` (placeholder), `/law-firm/companies` (placeholder, Phase 2). File upload controls are **enabled** (backend storage is live on Supabase). Cases and Companies stay `ComingSoon` until their backend slices exist.

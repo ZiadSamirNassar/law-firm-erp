@@ -20,21 +20,21 @@
 | Users & Auth | `users` | `/auth/*`, `/users/*` | `/login`, `/profile`, `/admin/users` | Implemented |
 | Attendance | `attendances` | `/attendance/*` | `/attendance`, admin attendance tab | Implemented |
 | Telegram | `telegram_link_tokens` | `/telegram/*` | `/profile` Telegram card | Implemented |
-| Clients | `clients` | `/clients/*` | - | Backend implemented |
-| Attachments | `attachments` | `/attachments/*` | - (upload disabled in UI until own server) | Backend implemented |
-| Power of Attorney (POA) | `power_of_attorneys`, `poa_clients` | `/poas/*` | - | Backend implemented |
-| Litigation / Cases | - | - | `/litigation` placeholder | **Planned** |
-| Companies (Corporate) | - | - | `/corporate` placeholder | **Planned** (Phase 2) |
+| Clients | `clients` | `/clients/*` | `/law-firm/clients`, `/law-firm/clients/:id` | Implemented |
+| Power of Attorney (POA) | `power_of_attorneys`, `poa_clients` | `/poas/*` | `/law-firm/poas`, `/law-firm/poas/:id` | Implemented |
+| Attachments | `attachments` | `/attachments/*` | Upload / view / delete inside client and POA detail pages | Implemented (Supabase Storage) |
+| Litigation / Cases | - | - | `/law-firm/cases` placeholder | **Planned** |
+| Companies (Corporate) | - | - | `/law-firm/companies` placeholder | **Planned** (Phase 2) |
 
-> Modules `clients`, `attachments` and `cases` are registered in `backend/src/app.module.ts`, but no endpoints are documented in `README_API_SECTION.md`; they are treated as Planned until documented there.
+> The `cases` module is registered in `backend/src/app.module.ts` but has no endpoints yet.
 
 ### Databases & Applications
 
 The Law Firm application uses **one MySQL database** (`law_firm_erp`) shared by all its modules (Core, Litigation, Companies). Future, unrelated applications (e.g. Gym, Grocery, Pharmacy) will each use their **own separate database** and get their own card in the portal later. They are not part of this schema.
 
-### Law Firm Navigation (Planned)
+### Law Firm Navigation
 
-The portal shows **one "Law Firm" card**. Opening it shows a **sidebar** (Clients, POA, Cases, Companies). Each sidebar item opens a **searchable table**, and each row opens a **detail/view page**. See `FRONTEND.md` Section 9.
+The portal shows **one card "إدارة مكاتب المحاماة"** (`/law-firm`). It opens a **sidebar workspace** (العملاء, التوكيلات, القضايا, الشركات). Clients and POAs open a **searchable, paginated table**; each row opens a **detail page**. Cases and Companies are `ComingSoon` placeholders. Attendance, profile and admin cards stay on the portal. See `FRONTEND.md` Sections 6.9–6.13 and 9.
 
 ---
 
@@ -122,7 +122,7 @@ A shared daily system capturing exact server timestamps and GPS coordinates on a
 ---
 
 ### Module C: Unified Clients Registry (السجل الموحد للعملاء / الموكلين)
-> **Status: Backend implemented** — DB layer only (`clients` model + repository exist). No endpoints or UI yet.
+> **Status: Implemented** — model, repository, API (`/clients/*`) and UI (`/law-firm/clients`).
 
 A centralized client repository serving both the Litigation and Corporate systems
 (قاعدة بيانات مركزية للعملاء تخدم نظام القضايا ونظام الشركات معاً).
@@ -146,7 +146,7 @@ A centralized client repository serving both the Litigation and Corporate system
 ---
 
 ### Module D: Case Management System - CMS (نظام إدارة القضايا)
-> **Status: Planned** — no models, endpoints or UI yet (`/litigation` is a placeholder). Table names will follow Section 2 (`cases`, `case_clients`, `case_opponents`, `case_sessions`, `case_fees`, `power_of_attorneys`, `poa_clients`). In the UI, POA and Cases are separate sidebar items.
+> **Status: Planned** — no models, endpoints or UI yet (`/law-firm/cases` is a placeholder). POA is already implemented (see Module C/POA API).
 
 #### 1. Cases (ملفات القضايا)
 | Field Name     | Data Type | Constraint         | Description |
@@ -186,7 +186,7 @@ A centralized client repository serving both the Litigation and Corporate system
 ---
 
 ### Module E: Unified Attachments System (نظام المرفقات الموحد)
-> **Status: Backend implemented** — DB layer only (`attachments` model + repository exist). `attachable_type` currently supports `CASE | FEE | POA`; `CLIENT` is planned (needs a SQL migration). No upload endpoints or UI yet.
+> **Status: Implemented** — `attachments` model + `/attachments/*` API + UI (client and POA detail pages). `attachable_type` supports `CLIENT` and `POA` (`CASE`/`FEE` planned). Files live in a private Supabase Storage bucket; downloads use temporary signed URLs (10 min). `POST /attachments` accepts **one file per request**; multiple files (e.g. ID front/back) are separate requests.
 
 A centralized `Attachments` table implementing a **Polymorphic Association** (`attachable_type` + `attachable_id`) to support unlimited file uploads (each with `document_name` and `file_path`) across **Cases**, **Case Fees**, and **Power of Attorney** records
 (جدول مركزي للمرفقات يتيح رفع عدد غير محدود من المستندات مع تسمية كل مستند).
@@ -207,6 +207,7 @@ Services are defined in `docker-compose.yml`; all backend modules use the single
 **Production:** backend and frontend are deployed separately on Vercel (`backend/vercel.json` routes all requests to the serverless handler exported by `backend/src/main.ts`; `frontend/vercel.json` rewrites all paths to `index.html`). CORS origins are set in `backend/src/main.ts`.
 
 > `VITE_API_URL` in `docker-compose.yml` currently points to the deployed Vercel backend, so the dockerized frontend talks to production unless changed to `http://localhost:3000`. The `db` service root password is a development-only value.
+> Storage: backend is live on Vercel with MySQL/TiDB and Supabase Storage enabled; `STORAGE_DRIVER=local` remains planned for the firm's own server.
 
 ### 4.1 Environment Variables
 
@@ -252,8 +253,9 @@ backend/
     │   ├── users/               # Implemented (+ default admin seeder)
     │   ├── attendance/          # Implemented
     │   ├── telegram/            # Implemented
-    │   ├── clients/             # Registered - Planned
-    │   ├── attachments/         # Registered - Planned
+    │   ├── clients/             # Implemented
+    │   ├── poas/                # Implemented
+    │   ├── attachments/         # Implemented
     │   ├── cases/               # Registered - Planned
     │   └── corporate/           # Not created - Planned (Phase 2, shown as "Companies")
     └── utils/                   # enums.ts, server-time.ts

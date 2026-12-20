@@ -9,7 +9,7 @@
 * **Roles:** `ADMIN`, `LAWYER`, `SECRETARY`. A role that is not allowed gets `403`. The role is re-read from the database on every request, so role changes take effect immediately.
 * **Validation:** unknown properties in the body are **silently removed** (`whitelist: true`), not rejected; types are auto-transformed. Invalid or missing required fields return `400`.
 * **Passwords** are never returned by any endpoint. Min 8 / max 72 characters.
-* **Implemented endpoints only:** Clients, Power of Attorney, Attachments and Cases endpoints are **Planned** and not documented yet.
+* **Implemented endpoints:** Auth, Users, Telegram, Attendance, Clients, Power of Attorney, Attachments. **Cases** endpoints are **Planned**.
 * **Standard error body:**
 
 ```json
@@ -587,6 +587,8 @@ All roles: create / search / view / update. ADMIN only: archive.
 | `PATCH /clients/:id` | all | any subset of fields; `null` clears optional fields |
 | `DELETE /clients/:id` | ADMIN | archives client + attachments |
 
+`GET /clients` returns `{ items, pagination }` (same pagination shape as attendance). The frontend also tolerates a bare array.
+
 `POST /clients` body: `client_name`, `client_phone` (required), `client_address`, `national_id`, `passport` (**at least one of the last two**).
 
 **Response `201`** (new client)
@@ -619,6 +621,8 @@ Rules: ≥ 1 party; each party has **exactly one** of `client_id` / `guest_clien
 | `GET /attachments?attachable_type&attachable_id` | all | list, no URLs |
 | `GET /attachments/:id` | all | record + temporary `url` (10 min) |
 | `DELETE /attachments/:id` | ADMIN | soft delete (file kept) |
+
+> **One file per request.** `POST /attachments` accepts a single `file` field. To attach several documents (e.g. ID front and back) send one request per file, each with its own `document_name`. Max 4MB per file; types: pdf, jpeg, png, webp (`413` otherwise). `GET /attachments/:id` returns a temporary signed `url` valid for 10 minutes. `DELETE` is ADMIN only.
 
 Environment: `STORAGE_DRIVER` (default `supabase`), `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_BUCKET` (private bucket). Uploaded files are deleted from storage when the database write fails.
 **Errors:** `400` bad type / missing file · `404` parent or attachment not found · `502` storage failure · `503` storage not configured.
