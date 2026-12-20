@@ -9,6 +9,7 @@ export default function CompaniesPage() {
       description="تأسيس الشركات والعقود والجمعيات العمومية"
       icon={Building2}
       badgeText="قريباً - المرحلة الثانية"
+      showBack={false}
     />
   )
 }

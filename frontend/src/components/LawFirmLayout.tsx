@@ -13,49 +13,53 @@ const ITEMS: { to: string; label: string; icon: LucideIcon; soon?: boolean }[] =
 
 const LINK = 'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors'
 
-/** Law Firm workspace: sidebar from md, collapsible menu button below md. Nested inside PortalLayout. */
+/**
+ * Law Firm workspace (nested inside PortalLayout).
+ * Full-bleed: breaks out of PortalLayout's max-w/padding so the sidebar sits flush on the RTL right edge.
+ * Below md the sidebar becomes a full-width collapsible block on top.
+ */
 export function LawFirmLayout() {
   const [open, setOpen] = useState(false)
 
   return (
-    <div className="flex flex-col gap-4 md:flex-row md:items-start md:gap-6">
-      <aside className="md:sticky md:top-4 md:w-56 md:shrink-0">
-        <div className="rounded-xl border border-slate-200 bg-white p-2">
-          <Button
-            variant="secondary"
-            className="w-full md:hidden"
-            icon={<Menu className="size-4" />}
-            aria-expanded={open}
-            onClick={() => setOpen((o) => !o)}
-          >
-            قائمة مكتب المحاماة
-          </Button>
+    <div className="-my-5 mx-[calc(50%-50vw)] flex min-h-[calc(100dvh-3.5rem)] w-screen flex-col gap-0 sm:min-h-[calc(100dvh-4rem)] md:flex-row">
+      <aside className="w-full shrink-0 rounded-none border-b border-slate-200 bg-white p-2 md:w-64 md:border-b-0 md:border-l">
+        <Button
+          variant="secondary"
+          className="w-full md:hidden"
+          icon={<Menu className="size-4" />}
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+        >
+          قائمة مكتب المحاماة
+        </Button>
 
-          <nav className={`${open ? 'flex' : 'hidden'} mt-2 flex-col gap-1 md:mt-0 md:flex`}>
-            {ITEMS.map(({ to, label, icon: Icon, soon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                onClick={() => setOpen(false)}
-                className={({ isActive }) =>
-                  `${LINK} ${isActive ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'}`
-                }
-              >
-                <Icon className="size-4 shrink-0" />
-                <span className="min-w-0 flex-1 truncate">{label}</span>
-                {soon && <Badge tone="warning">قريباً</Badge>}
-              </NavLink>
-            ))}
-            <NavLink to="/portal" className={`${LINK} border-t border-slate-200 text-slate-600 hover:bg-slate-100`}>
-              <ArrowRight className="size-4 shrink-0" />
-              العودة إلى البوابة
+        <nav className={`${open ? 'flex' : 'hidden'} mt-2 flex-col gap-1 md:mt-0 md:flex`}>
+          {ITEMS.map(({ to, label, icon: Icon, soon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              onClick={() => setOpen(false)}
+              className={({ isActive }) =>
+                `${LINK} ${isActive ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'}`
+              }
+            >
+              <Icon className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{label}</span>
+              {soon && <Badge tone="warning">قريباً</Badge>}
             </NavLink>
-          </nav>
-        </div>
+          ))}
+          <NavLink to="/portal" className={`${LINK} border-t border-slate-200 text-slate-600 hover:bg-slate-100`}>
+            <ArrowRight className="size-4 shrink-0" />
+            العودة إلى البوابة
+          </NavLink>
+        </nav>
       </aside>
 
-      <div className="min-w-0 flex-1">
-        <Outlet />
+      <div className="min-w-0 flex-1 p-4 sm:p-6">
+        <div className="mx-auto w-full max-w-5xl">
+          <Outlet />
+        </div>
       </div>
     </div>
   )
