@@ -2,19 +2,20 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { createObserveModule } from '@nestjs/observe';
 import { SequelizeModule } from '@nestjs/sequelize';
+import 'mysql2';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { DatabaseModule } from './database/database.module.js';
-import { 
-  AttachmentsModule, 
-  AttendanceModule, 
-  AuthModule, 
-  CasesModule, 
-  ClientsModule, 
+import {
+  AttachmentsModule,
+  AttendanceModule,
+  AuthModule,
+  CasesModule,
+  ClientsModule,
+  PowerOfAttorneysModule,
   TelegramModule,
-  UsersModule 
+  UsersModule
 } from './modules/index.js';
-import 'mysql2';
 
 // NOTE: feature modules (clients, attachments, cases) are intentionally not imported yet. They will be
 // re-added one by one as each module is built.
@@ -42,6 +43,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AttachmentsModule,
     TelegramModule,
     CasesModule,
+    PowerOfAttorneysModule,
 
     // MySQL connection built from DB_HOST, DB_PORT, DB_USER, DB_PASS, DB_NAME
     SequelizeModule.forRootAsync({
