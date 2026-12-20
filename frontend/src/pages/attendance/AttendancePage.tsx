@@ -38,9 +38,28 @@ export default function AttendancePage() {
     }
   }, [])
 
+  // Initial load: state is only set inside promise callbacks (not synchronously in the effect).
   useEffect(() => {
-    void refresh()
-  }, [refresh])
+    let active = true
+    attendanceApi
+      .getMine({ page: 1, limit: PAGE_SIZE })
+      .then((res) => {
+        if (!active) return
+        setToday(res.today)
+        setItems(res.items)
+        setPagination(res.pagination)
+        setError('')
+      })
+      .catch((err: unknown) => {
+        if (active) setError(getErrorMessage(err))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   /** Loads the next batch of 15 and appends it (ids already shown are skipped). */
   const loadMore = useCallback(async () => {
@@ -98,7 +117,7 @@ export default function AttendancePage() {
       )}
 
       <CheckInCard today={today} onChanged={handleChanged} onConflict={() => void refresh()} />
-        
+
       <section className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-bold text-slate-900">سجل حضوري</h2>

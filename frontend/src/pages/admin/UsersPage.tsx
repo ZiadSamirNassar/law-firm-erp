@@ -53,9 +53,26 @@ export default function UsersPage() {
     }
   }, [])
 
+  // Initial load: state is only set inside promise callbacks (not synchronously in the effect).
   useEffect(() => {
-    void refresh()
-  }, [refresh])
+    let active = true
+    usersApi
+      .list()
+      .then((list) => {
+        if (!active) return
+        setUsers(list)
+        setError('')
+      })
+      .catch((err: unknown) => {
+        if (active) setError(getErrorMessage(err))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const closeModal = useCallback(() => setModal(null), [])
 
