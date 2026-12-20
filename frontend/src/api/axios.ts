@@ -26,6 +26,12 @@ interface RequestContext {
   isChangePassword: boolean
   /** check-in / check-out / absent: their 409 carries a meaningful Arabic message. */
   isAttendanceAction: boolean
+  /** /clients/*: 409 = duplicate identity / conflicting national_id + passport. */
+  isClients: boolean
+  /** /poas/*: 409 = duplicate (power_letter, power_number, power_date). */
+  isPoas: boolean
+  /** /attachments/*: 413 / 502 / 503 are file-storage errors. */
+  isAttachments: boolean
 }
 
 /** Converts a backend error response into an ApiError with an Arabic message. */
@@ -52,8 +58,26 @@ function buildApiError(status: number, data: ServerErrorBody | undefined, ctx: R
       if (ctx.isAttendanceAction) {
         return new ApiError(status, typeof raw === 'string' ? raw : 'تعذر تنفيذ العملية، حدّث الصفحة وحاول مرة أخرى')
       }
+      if (ctx.isClients) {
+        return new ApiError(
+          status,
+          'تعارض: يوجد عميل مسجل بنفس الرقم القومي أو جواز السفر، أو أن الرقمين يخصان عميلين مختلفين',
+          messages,
+        )
+      }
+      if (ctx.isPoas) {
+        return new ApiError(status, 'تعارض: يوجد توكيل بنفس الرقم والحرف والتاريخ بالفعل (مفعّل أو مؤرشف)', messages)
+      }
       return new ApiError(status, 'اسم المستخدم مستخدم بالفعل، اختر اسماً آخر')
+    case 413:
+      return new ApiError(status, 'حجم الملف أكبر من 4MB')
+    case 502:
+      if (ctx.isAttachments) return new ApiError(status, 'تعذر الوصول إلى خدمة تخزين الملفات، حاول مرة أخرى لاحقاً')
+      return new ApiError(status, 'حدث خطأ في الخادم، حاول مرة أخرى لاحقاً')
     case 503:
+      if (ctx.isAttachments || ctx.isClients) {
+        return new ApiError(status, 'خدمة تخزين الملفات غير مفعّلة حالياً، يرجى التواصل مع مدير النظام')
+      }
       return new ApiError(status, 'خدمة تيليجرام غير مفعّلة حالياً، يرجى التواصل مع مدير النظام')
     default:
       if (status >= 500) return new ApiError(status, 'حدث خطأ في الخادم، حاول مرة أخرى لاحقاً')
@@ -99,6 +123,9 @@ api.interceptors.response.use(
       isLogin: url.includes('/auth/login'),
       isChangePassword: url.includes('/auth/change-password'),
       isAttendanceAction: /\/attendance\/(check-in|check-out|absent)/.test(url),
+      isClients: url.startsWith('/clients'),
+      isPoas: url.startsWith('/poas'),
+      isAttachments: url.startsWith('/attachments'),
     }
 
     // Expired / invalid token: clear the session and go to /login.

@@ -1,6 +1,8 @@
 export const USER_ROLES = ['ADMIN', 'LAWYER', 'SECRETARY'] as const
 export type UserRole = (typeof USER_ROLES)[number]
 
+export * from './law-firm'
+
 export const ROLE_LABELS: Record<UserRole, string> = {
   ADMIN: 'مدير النظام',
   LAWYER: 'محامي',
