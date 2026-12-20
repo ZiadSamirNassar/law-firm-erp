@@ -39,4 +39,10 @@ export class AttachmentsRepository {
       where: { attachable_type: type, attachable_id: id },
     });
   }
+
+  /** Soft-deletes one attachment and records who did it. The physical file is kept. */
+  async markDeleted(attachment: Attachment, userId: number): Promise<void> {
+    await attachment.update({ updated_by: userId });
+    await attachment.destroy();
+  }
 }
