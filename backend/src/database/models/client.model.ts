@@ -8,6 +8,16 @@ import {
   UpdatedAt,
 } from 'sequelize-typescript';
 
+export interface ClientCreationAttributes {
+  client_name: string;
+  client_phone: string;
+  client_address?: string | null;
+  national_id?: string | null;
+  passport?: string | null;
+  created_by?: number | null;
+  updated_by?: number | null;
+}
+
 @Table({
   tableName: 'clients',
   timestamps: true,
@@ -22,7 +32,7 @@ import {
     },
   },
 })
-export class Client extends Model<Client> {
+export class Client extends Model<Client, ClientCreationAttributes> {
   @Column({
     type: DataType.INTEGER,
     autoIncrement: true,
@@ -62,6 +72,22 @@ export class Client extends Model<Client> {
     unique: true,
   })
   declare passport: string | null;
+
+  @Column({ 
+    type: DataType.INTEGER, 
+    allowNull: true, 
+    references: { model: 'users', key: 'id' }, 
+    onDelete: 'SET NULL' 
+  })
+  declare created_by: number | null;
+
+  @Column({ 
+    type: DataType.INTEGER, 
+    allowNull: true, 
+    references: { model: 'users', key: 'id' }, 
+    onDelete: 'SET NULL' 
+  })
+  declare updated_by: number | null;
 
   @CreatedAt
   declare created_at: Date;

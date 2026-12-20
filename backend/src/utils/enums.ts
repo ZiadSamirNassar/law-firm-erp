@@ -8,6 +8,7 @@ export enum AttachableType {
   CASE = 'CASE',
   FEE = 'FEE',
   POA = 'POA',
+  CLIENT = 'CLIENT', // appended last: matches the ENUM order in the SQL migration
 }
 
 export enum AttendanceStatus {
