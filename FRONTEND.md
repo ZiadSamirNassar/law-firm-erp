@@ -239,6 +239,8 @@ The app can be installed from the browser to a phone home screen or a desktop (A
 > **Status: Planned.** Routes below are **proposed** and need confirmation. No backend endpoints exist yet for Clients, POA, Cases or Companies.
 
 ### 9.1 Navigation model
+> Backend for Clients / POA / Attachments is implemented (see README_API_SECTION.md 6.6–6.8). The UI is still planned. **File upload controls must stay disabled/gated** until the app runs on the firm's own server. The axios error map needs a `413` message ("حجم الملف أكبر من 4MB") and `502`/`503` storage messages when the upload UI is built.
+
 Portal card "مكتب المحاماة" -> Law Firm workspace with a **sidebar** -> each sidebar item opens a **searchable table** -> clicking a row opens a **detail/view page**.
 
 | Sidebar item | List route (proposed) | Detail route (proposed) | Backend status |

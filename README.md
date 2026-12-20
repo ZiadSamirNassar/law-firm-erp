@@ -20,9 +20,9 @@
 | Users & Auth | `users` | `/auth/*`, `/users/*` | `/login`, `/profile`, `/admin/users` | Implemented |
 | Attendance | `attendances` | `/attendance/*` | `/attendance`, admin attendance tab | Implemented |
 | Telegram | `telegram_link_tokens` | `/telegram/*` | `/profile` Telegram card | Implemented |
-| Clients | `clients` | - | - | **Planned** (DB layer only) |
-| Attachments | `attachments` | - | - | **Planned** (DB layer only) |
-| Power of Attorney (POA) | - | - | - | **Planned** |
+| Clients | `clients` | `/clients/*` | - | Backend implemented |
+| Attachments | `attachments` | `/attachments/*` | - (upload disabled in UI until own server) | Backend implemented |
+| Power of Attorney (POA) | `power_of_attorneys`, `poa_clients` | `/poas/*` | - | Backend implemented |
 | Litigation / Cases | - | - | `/litigation` placeholder | **Planned** |
 | Companies (Corporate) | - | - | `/corporate` placeholder | **Planned** (Phase 2) |
 
@@ -64,7 +64,8 @@ The system is architected as a **Modular Monolith**, dividing the platform into 
 * **Primary Keys:** every table uses `INTEGER AUTO_INCREMENT` as its primary key (`id`) (no UUIDs).
 * **Timestamps:** every table has `created_at` and `updated_at` (Sequelize `DATE` = MySQL `DATETIME`). `clients` also has `deleted_at` (soft delete).
 * **Database Engine:** MySQL 8.0, charset `utf8mb4` / `utf8mb4_unicode_ci` (required for Arabic text).
-* **Schema sync:** `synchronize: true` creates missing tables but does **not** alter existing ones. Changes to existing tables need a manual SQL migration under `backend/sql/`.
+* **Schema sync:** `app.module.ts` runs with `synchronize: false`. New tables and column changes are applied ONLY through `backend/sql/` (latest: `2026-12-clients-poa-attachments.sql`).
+**not** alter existing ones. Changes to existing tables need a manual SQL migration under `backend/sql/`.
 * **Application-Level Rules:** rules MySQL cannot enforce natively (e.g. "at least one client per case", `client_id` OR `guest_client_name`, `national_id` OR `passport`) are enforced in DTO validation, Sequelize model validation, and the service layer.
 * **Environment Variables:** secrets and settings are read from environment variables (see Section 4.1); they are no longer hard-coded for the backend.
 
@@ -121,7 +122,7 @@ A shared daily system capturing exact server timestamps and GPS coordinates on a
 ---
 
 ### Module C: Unified Clients Registry (السجل الموحد للعملاء / الموكلين)
-> **Status: Planned** — DB layer only (`clients` model + repository exist). No endpoints or UI yet.
+> **Status: Backend implemented** — DB layer only (`clients` model + repository exist). No endpoints or UI yet.
 
 A centralized client repository serving both the Litigation and Corporate systems
 (قاعدة بيانات مركزية للعملاء تخدم نظام القضايا ونظام الشركات معاً).
@@ -185,7 +186,7 @@ A centralized client repository serving both the Litigation and Corporate system
 ---
 
 ### Module E: Unified Attachments System (نظام المرفقات الموحد)
-> **Status: Planned** — DB layer only (`attachments` model + repository exist). `attachable_type` currently supports `CASE | FEE | POA`; `CLIENT` is planned (needs a SQL migration). No upload endpoints or UI yet.
+> **Status: Backend implemented** — DB layer only (`attachments` model + repository exist). `attachable_type` currently supports `CASE | FEE | POA`; `CLIENT` is planned (needs a SQL migration). No upload endpoints or UI yet.
 
 A centralized `Attachments` table implementing a **Polymorphic Association** (`attachable_type` + `attachable_id`) to support unlimited file uploads (each with `document_name` and `file_path`) across **Cases**, **Case Fees**, and **Power of Attorney** records
 (جدول مركزي للمرفقات يتيح رفع عدد غير محدود من المستندات مع تسمية كل مستند).
@@ -222,6 +223,8 @@ Services are defined in `docker-compose.yml`; all backend modules use the single
 | `PORT` | backend | No | Local listen port (default `3000`) |
 | `VERCEL` | backend | Auto | `1` on Vercel: serverless handler is used instead of `listen()` |
 | `VITE_API_URL` | frontend | No | API base URL (default `http://localhost:3000`) |
+| `STORAGE_DRIVER` | backend | No | `supabase` (default); `local` is planned for the own server |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_BUCKET` | backend | For uploads | Private Supabase Storage bucket; without them uploads return 503 |
 
 ---
 

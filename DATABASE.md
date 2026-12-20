@@ -17,7 +17,7 @@
 | Table | Status |
 | :-- | :-- |
 | `users`, `attendances`, `telegram_link_tokens` | Implemented (API + UI) |
-| `clients`, `attachments` | Implemented (model + repository only; no API/UI) |
+| `clients`, `attachments`, `power_of_attorneys`, `poa_clients` | Implemented (backend API; no UI yet) |
 | `cases`, `case_clients`, `case_opponents`, `case_sessions`, `case_fees`, `power_of_attorneys`, `poa_clients` | **Planned** |
 
 ---
@@ -88,9 +88,12 @@ Centralized registry of registered clients shared between Litigation and Compani
 | `created_at` | `DATETIME` | `NOT NULL` | Creation timestamp |
 | `updated_at` | `DATETIME` | `NOT NULL` | Last update timestamp |
 | `deleted_at` | `DATETIME` | `NULLABLE` | Sequelize `paranoid` soft-delete column (تاريخ الأرشفة) |
+| `created_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | User who created the record (منشئ السجل) |
+| `updated_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | User who last edited it (آخر معدّل) |
 
 > **Validation & Rules:**
-> * **Identity rule:** `national_id IS NOT NULL OR passport IS NOT NULL`. Currently enforced by **Sequelize model validation only** (`client.model.ts`); there is no database `CHECK` constraint yet.
+> **Identity rule:** enforced by model validation, the service and the DB `CHECK clients_identity_check` (`national_id IS NOT NULL OR passport IS NOT NULL`). Empty strings are converted to `NULL`.
+> **Archived clients keep their unique values**: `national_id` / `passport` of an archived client still occupy the UNIQUE index (this is what the restore flow relies on).
 > * **Unique indexes:** plain `UNIQUE` (MySQL allows multiple `NULL`).
 > * **Soft Delete (`paranoid: true`):** deleted clients are hidden from active lists via `deleted_at` but stay intact inside historical cases (أرشفة العميل عند حذفه).
 > * **Planned:** `created_by` / `updated_by` columns, a DB `CHECK` for the identity rule, and archived-client restoration flow (see README Module C). No endpoints exist yet.
@@ -105,10 +108,13 @@ Single unified table storing documents for Cases, Case Fees, and Power of Attorn
 | `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Unique attachment ID (المعرف الفريد للمرفق) |
 | `document_name` | `STRING` | `NOT NULL` | User-defined document title (اسم المستند) |
 | `file_path` | `STRING` | `NOT NULL` | Storage path or URL (مسار الملف) |
-| `attachable_type`| `ENUM` | `NOT NULL` | Currently `'CASE'`, `'FEE'`, `'POA'`; `'CLIENT'` is **Planned** (needs a migration) |
+| `attachable_type` | `ENUM` | `NOT NULL` | `'CASE'`, `'FEE'`, `'POA'`, `'CLIENT'` (API supports `CLIENT` and `POA` today) |
 | `attachable_id` | `INTEGER` | `NOT NULL` | ID of the parent record (no real FK; the service layer must verify it) |
 | `created_at` | `DATETIME` | `NOT NULL` | Upload timestamp (تاريخ الرفع) |
 | `updated_at` | `DATETIME` | `NOT NULL` | Last update timestamp |
+| `created_by` / `updated_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Audit |
+| `deleted_at` | `DATETIME` | `NULLABLE` | Soft delete (`paranoid`). Archiving a client soft-deletes its attachments; restoring the client restores only those archived with it. Physical files are never deleted on soft delete. |
+> `file_path` stores the **storage key** (not a URL). Download links are signed and temporary.
 
 > **Index:** Composite Index `attachments_attachable_idx` on `(attachable_type, attachable_id)` (فهرس مركب لتسريع جلب مرفقات أي سجل).
 
@@ -208,7 +214,7 @@ Financial invoices linked directly to cases (الفواتير والمطالبا
 
 ---
 
-### 2.6 `PowerOfAttorneys` (التوكيلات القانونية)
+### 2.6 `power_of_attorneys` (التوكيلات القانونية) - Implemented
 Official powers of attorney issued by clients to the law firm (سجل التوكيلات الصادرة للمكتب من الموكلين).
 
 | Column Name | Data Type | Constraints | Description |
@@ -217,10 +223,14 @@ Official powers of attorney issued by clients to the law firm (سجل التوك
 | `power_number` | `STRING` | `NOT NULL` | Official POA number (رقم التوكيل) |
 | `power_letter` | `STRING` | `NOT NULL` | Official POA letter/code (حرف التوكيل) |
 | `power_date` | `DATEONLY` | `NOT NULL` | Date of issuance (تاريخ التوكيل) |
+| `created_by` / `updated_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Audit |
+| `deleted_at` | `DATETIME` | `NULLABLE` | Soft delete (`paranoid`). |
+
+**Unique index** `uq_poa_letter_number_date (power_letter, power_number, power_date)`.
 
 ---
 
-### 2.7 `PoaClients` (الجدول الوسيط للتوكيلات والموكلين - Hybrid Junction)
+### 2.7 `poa_clients` (الجدول الوسيط للتوكيلات والموكلين - Hybrid Junction) - Implemented
 Resolves the Many-to-Many relationship between `PowerOfAttorneys` and `Clients`, supporting both registered and unregistered grantors (جدول وسيط يربط التوكيلات بالموكلين، ويدعم الموكلين المسجلين وغير المسجلين).
 
 | Column Name | Data Type | Constraints | Description |
@@ -229,7 +239,9 @@ Resolves the Many-to-Many relationship between `PowerOfAttorneys` and `Clients`,
 | `poa_id` | `INTEGER` | `FK -> PowerOfAttorneys.id, NOT NULL` | Reference to POA (معرف التوكيل) |
 | `client_id` | `INTEGER` | `FK -> Clients.id, NULLABLE` | Populated if client is registered (معرف العميل المسجل) |
 | `guest_client_name`| `STRING` | `NULLABLE` | Populated if grantor is unregistered (اسم الموكل غير المسجل) |
+| `created_at`/`updated_at` | `DATETIME` | `NOT NULL` | Audit |
 
+**UNIQUE (poa_id, client_id)**; **CHECK** `poa_clients_xor_check`: exactly one of `client_id` / `guest_client_name`; `client_id` FK has no cascade (clients are only soft-deleted).
 > **Validation:** Either `client_id` OR `guest_client_name` MUST be provided (`NOT NULL`) (يجب وجود معرف عميل مسجل أو اسم موكل نصي).
 
 ---
@@ -240,11 +252,13 @@ Resolves the Many-to-Many relationship between `PowerOfAttorneys` and `Clients`,
 | :--- | :--- | :--- | :--- | :--- |
 | `users` | `attendances` | `1 : N` | `attendances.user_id` -> `users.id` (Cascade Delete) | Implemented |
 | `users` | `telegram_link_tokens` | `1 : N` | `telegram_link_tokens.user_id` -> `users.id` (Cascade Delete) | Implemented |
+| `users` | `clients`, `attachments`, `power_of_attorneys` | `1 : N` | `created_by` / `updated_by` (SET NULL) | Implemented |
 | `cases` | `case_clients` | `1 : N` | `case_clients.case_id` -> `cases.id` (Cascade Delete) | Planned |
 | `clients` | `case_clients` | `1 : N` | `case_clients.client_id` -> `clients.id` (Preserved via Soft Delete) | Planned |
 | `cases` | `case_opponents` | `1 : N` | `case_opponents.case_id` -> `cases.id` (Cascade Delete) | Planned |
 | `cases` | `case_sessions` | `1 : N` | `case_sessions.case_id` -> `cases.id` (Cascade Delete) | Planned |
 | `cases` | `case_fees` | `1 : N` | `case_fees.case_id` -> `cases.id` (Cascade Delete) | Planned |
-| `power_of_attorneys` | `poa_clients` | `1 : N` | `poa_clients.poa_id` -> `power_of_attorneys.id` (Cascade Delete) | Planned |
-| `clients` | `poa_clients` | `1 : N` | `poa_clients.client_id` -> `clients.id` (Preserved via Soft Delete) | Planned |
+| `power_of_attorneys` | `poa_clients` | `1 : N` | `poa_clients.poa_id` -> `power_of_attorneys.id` (Cascade Delete) | Implemented |
+| `clients` | `poa_clients` | `1 : N` | `poa_clients.client_id` -> `clients.id` (Preserved via Soft Delete) | Implemented |
+| `clients / power_of_attorneys` | `attachments` | `1 : N` (Polymorphic) | `attachable_*` (no FK) | Implemented |
 | `cases / case_fees / power_of_attorneys` | `attachments` | `1 : N` (Polymorphic) | `attachable_id` + `attachable_type` (no DB FK) | Planned (table exists) |

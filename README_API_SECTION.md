@@ -574,3 +574,51 @@ Absence:
 Delivery is fail-safe: if no admin has a linked Telegram, the employee has not linked theirs, or Telegram fails, a warning is logged and the API response is unchanged. The API fields `check_in_time` and `check_out_time` stay `HH:mm:ss` 24-hour.
  
 ---
+
+### 6.6 Clients
+All roles: create / search / view / update. ADMIN only: archive.
+
+| Endpoint | Roles | Notes |
+| :-- | :-- | :-- |
+| `POST /clients` | all | JSON or `multipart/form-data` (`files` ≤ 10, 4MB each, pdf/jpeg/png/webp; `document_names` by index) |
+| `GET /clients?q&page&limit` | all | `q` matches `client_name`, `national_id`, `passport`; active clients only |
+| `GET /clients/:id` | all | `{ client, attachments, poas }` |
+| `GET /clients/:id/poas` | all | POAs where the client is a party |
+| `PATCH /clients/:id` | all | any subset of fields; `null` clears optional fields |
+| `DELETE /clients/:id` | ADMIN | archives client + attachments |
+
+`POST /clients` body: `client_name`, `client_phone` (required), `client_address`, `national_id`, `passport` (**at least one of the last two**).
+
+**Response `201`** (new client)
+```json
+{ "message": "Client created successfully", "restored": false, "matched_by": null, "restored_attachments": 0, "client": { "id": 5, "client_name": "..." } }
+```
+**Response `201`** (archived client restored)
+```json
+{ "message": "An archived client with the same data was found and has been restored", "restored": true, "matched_by": "national_id", "restored_attachments": 2, "client": { "id": 3 } }
+```
+Restore rules: one archived match → submitted fields that are non-empty overwrite the old ones, the client and its attachments archived with it are restored.
+**Errors:** `400` validation / neither ID nor passport · `409` active duplicate, or `national_id` and `passport` match two different registered clients · `403` (DELETE) not ADMIN · `404` · `503` files sent but storage not configured · `413` file > 4MB.
+
+### 6.7 Powers of Attorney
+| Endpoint | Roles |
+| :-- | :-- |
+| `POST /poas` | all |
+| `GET /poas?q&page&limit` | all (`q` matches number/letter) |
+| `GET /poas/:id` | all |
+| `DELETE /poas/:id` | ADMIN (archive) |
+
+Body: `{ "power_number": "123", "power_letter": "أ", "power_date": "2026-12-01", "parties": [ { "client_id": 5 }, { "guest_client_name": "محمد علي" } ] }`
+Rules: ≥ 1 party; each party has **exactly one** of `client_id` / `guest_client_name`; no repeated `client_id`; clients must be active.
+**Errors:** `400` party rules / unknown client · `409` same `(power_letter, power_number, power_date)` exists (active or archived).
+
+### 6.8 Attachments
+| Endpoint | Roles | Notes |
+| :-- | :-- | :-- |
+| `POST /attachments` | all | multipart: `file`, `attachable_type` (`CLIENT`/`POA`), `attachable_id`, `document_name?` |
+| `GET /attachments?attachable_type&attachable_id` | all | list, no URLs |
+| `GET /attachments/:id` | all | record + temporary `url` (10 min) |
+| `DELETE /attachments/:id` | ADMIN | soft delete (file kept) |
+
+Environment: `STORAGE_DRIVER` (default `supabase`), `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_BUCKET` (private bucket). Uploaded files are deleted from storage when the database write fails.
+**Errors:** `400` bad type / missing file · `404` parent or attachment not found · `502` storage failure · `503` storage not configured.
