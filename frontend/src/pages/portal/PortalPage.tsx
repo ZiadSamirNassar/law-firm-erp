@@ -1,4 +1,4 @@
-import { Activity, Building2, Clock, Scale, User, Users, type LucideIcon } from 'lucide-react'
+import { Activity, Clock, Scale, User, Users, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Badge } from '../../components/Badge'
 import { useAuth } from '../../context/useAuth'
