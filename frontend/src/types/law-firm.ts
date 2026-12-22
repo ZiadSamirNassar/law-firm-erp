@@ -88,3 +88,21 @@ export interface Attachment {
   /** Only on GET /attachments/:id — temporary (10 min) signed URL. */
   url?: string
 }
+
+export interface AuditFields {
+  created_by?: number | null
+  updated_by?: number | null
+  created_by_user?: { id: number; name: string } | null
+  updated_by_user?: { id: number; name: string } | null
+  updated_at?: string
+}
+
+export interface Poa extends AuditFields {
+  id: number
+  power_number: string
+  power_letter: string
+  /** YYYY-MM-DD */
+  power_date: string
+  parties?: PoaParty[]
+  created_at?: string
+}

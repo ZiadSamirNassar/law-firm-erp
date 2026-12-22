@@ -1,29 +1,70 @@
 import { Eye, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { poasApi } from '../../api/poas.api'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { ConfirmModal } from '../../components/ConfirmModal'
 import { Input } from '../../components/Input'
 import { Pagination } from '../../components/Pagination'
 import { Spinner } from '../../components/Spinner'
+import { useAuth } from '../../context/useAuth'
 import type { Poa } from '../../types'
 import { formatDay } from '../../utils/format'
 import { usePagedSearch } from '../../utils/usePagedSearch'
+import { LastEditor } from './components/LastEditor'
 import { PoaFormModal } from './components/PoaFormModal'
 import { partyName } from './poa-utils'
+
+type Notice = { notice: string; tone?: 'success' | 'warning' }
 
 const VIEW_LINK =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50'
 
 const partiesText = (p: Poa) => (p.parties?.length ? p.parties.map(partyName).join('، ') : '—')
 
-/** /law-firm/poas — searchable, paginated POA list + create. */
+/** /law-firm/poas — searchable, paginated POA list + create/archive. */
 export default function PoasPage() {
-  const navigate = useNavigate()
+  const [state, setState] = useState<{ version: number; banner: Notice | null }>({
+    version: 0,
+    banner: null,
+  })
+
+  return (
+    <PoasList
+      key={state.version}
+      banner={state.banner}
+      onChanged={(banner) => setState((s) => ({ version: s.version + 1, banner }))}
+    />
+  )
+}
+
+function PoasList({
+  banner,
+  onChanged,
+}: {
+  banner: Notice | null
+  onChanged: (n: Notice) => void
+}) {
+  const { hasRole } = useAuth()
   const { data, error, loading, q, setQ, setPage } = usePagedSearch(poasApi.list)
   const [creating, setCreating] = useState(false)
+  const [archiving, setArchiving] = useState<Poa | null>(null)
   const items = data?.items ?? []
+
+  const actions = (p: Poa) => (
+    <div className="flex flex-wrap gap-2">
+      <Link to={`/law-firm/poas/${p.id}`} className={VIEW_LINK}>
+        <Eye className="size-4" />
+        عرض
+      </Link>
+      {hasRole(['ADMIN']) && (
+        <Button variant="danger" onClick={() => setArchiving(p)}>
+          أرشفة
+        </Button>
+      )}
+    </div>
+  )
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
@@ -34,7 +75,14 @@ export default function PoasPage() {
         </Button>
       </div>
 
-      <Input label="بحث" placeholder="رقم التوكيل أو حرفه" value={q} onChange={(e) => setQ(e.target.value)} />
+      {banner && <Alert tone={banner.tone ?? 'success'} message={banner.notice} />}
+
+      <Input
+        label="بحث"
+        placeholder="رقم التوكيل أو حرفه"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
 
       {error && <Alert message={error} />}
 
@@ -44,7 +92,9 @@ export default function PoasPage() {
           جاري التحميل...
         </div>
       ) : items.length === 0 ? (
-        <p className="rounded-xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-600">لا توجد توكيلات مطابقة</p>
+        <p className="rounded-xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-600">
+          لا توجد توكيلات مطابقة
+        </p>
       ) : (
         <>
           <ul className="flex flex-col gap-3 md:hidden">
@@ -55,10 +105,10 @@ export default function PoasPage() {
                 </p>
                 <p className="text-sm text-slate-600">{formatDay(p.power_date)}</p>
                 <p className="mt-1 break-words text-sm text-slate-600">{partiesText(p)}</p>
-                <Link to={`/law-firm/poas/${p.id}`} className={`${VIEW_LINK} mt-3 w-full`}>
-                  <Eye className="size-4" />
-                  عرض
-                </Link>
+                <div className="mt-2 text-xs text-slate-500">
+                  <LastEditor record={p} />
+                </div>
+                <div className="mt-3">{actions(p)}</div>
               </li>
             ))}
           </ul>
@@ -71,6 +121,7 @@ export default function PoasPage() {
                   <th className="px-4 py-3 text-start font-medium">الحرف</th>
                   <th className="px-4 py-3 text-start font-medium">التاريخ</th>
                   <th className="px-4 py-3 text-start font-medium">الموكلون</th>
+                  <th className="px-4 py-3 text-start font-medium">آخر تعديل بواسطة</th>
                   <th className="px-4 py-3 text-start font-medium">إجراءات</th>
                 </tr>
               </thead>
@@ -83,12 +134,10 @@ export default function PoasPage() {
                     <td className="px-4 py-3 text-slate-600">{p.power_letter}</td>
                     <td className="px-4 py-3 text-slate-600">{formatDay(p.power_date)}</td>
                     <td className="max-w-xs truncate px-4 py-3 text-slate-600">{partiesText(p)}</td>
-                    <td className="px-4 py-3">
-                      <Link to={`/law-firm/poas/${p.id}`} className={VIEW_LINK}>
-                        <Eye className="size-4" />
-                        عرض
-                      </Link>
+                    <td className="px-4 py-3 text-slate-600">
+                      <LastEditor record={p} />
                     </td>
+                    <td className="px-4 py-3">{actions(p)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -99,7 +148,29 @@ export default function PoasPage() {
         </>
       )}
 
-      {creating && <PoaFormModal onClose={() => setCreating(false)} onSaved={(poa) => navigate(`/law-firm/poas/${poa.id}`)} />}
+      {creating && (
+        <PoaFormModal
+          onClose={() => setCreating(false)}
+          onSaved={() => {
+            setCreating(false)
+            onChanged({ notice: 'تمت إضافة التوكيل بنجاح', tone: 'success' })
+          }}
+        />
+      )}
+
+      {archiving && (
+        <ConfirmModal
+          title="أرشفة التوكيل"
+          message={`سيتم أرشفة التوكيل رقم ${archiving.power_number} — حرف ${archiving.power_letter}.`}
+          confirmLabel="أرشفة"
+          onClose={() => setArchiving(null)}
+          onConfirm={async () => {
+            await poasApi.archive(archiving.id)
+            setArchiving(null)
+            onChanged({ notice: 'تمت أرشفة التوكيل بنجاح', tone: 'success' })
+          }}
+        />
+      )}
     </div>
   )
 }

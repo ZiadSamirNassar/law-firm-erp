@@ -21,7 +21,7 @@ interface ClientFormModalProps {
   onSaved: (result: ClientSavedResult) => void
 }
 
-const MATCH_LABELS = { national_id: 'الرقم القومي', passport: 'رقم جواز السفر' } as const
+const MATCH_LABELS = { national_id: 'الرقم القومي', passport: 'رقم جواز السفر', both: 'الرقم القومي وجواز السفر' } as const
 
 /** Create (POST /clients) or edit (PATCH /clients/:id). Identity rule: national_id OR passport (at least one). */
 export function ClientFormModal({ client, onClose, onSaved }: ClientFormModalProps) {

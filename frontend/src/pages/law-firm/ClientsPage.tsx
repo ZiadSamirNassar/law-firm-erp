@@ -1,31 +1,81 @@
 import { Eye, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { clientsApi } from '../../api/clients.api'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { ConfirmModal } from '../../components/ConfirmModal'
 import { Input } from '../../components/Input'
 import { Pagination } from '../../components/Pagination'
 import { Spinner } from '../../components/Spinner'
+import { useAuth } from '../../context/useAuth'
+import type { Client } from '../../types'
 import { usePagedSearch } from '../../utils/usePagedSearch'
 import { ClientFormModal, type ClientSavedResult } from './components/ClientFormModal'
+import { LastEditor } from './components/LastEditor'
+
+type Notice = { notice: string; tone?: 'success' | 'warning' }
 
 const VIEW_LINK =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50'
 
-/** /law-firm/clients — searchable, paginated clients list + create. */
+/** /law-firm/clients — searchable, paginated clients list + create/edit/archive. */
 export default function ClientsPage() {
-  const navigate = useNavigate()
-  const navState = useLocation().state as { notice?: string } | null
+  const navState = useLocation().state as Notice | null
+  const [state, setState] = useState<{ version: number; banner: Notice | null }>({
+    version: 0,
+    banner: navState,
+  })
+
+  return (
+    <ClientsList
+      key={state.version}
+      banner={state.banner}
+      onChanged={(banner) => setState((s) => ({ version: s.version + 1, banner }))}
+    />
+  )
+}
+
+function ClientsList({
+  banner,
+  onChanged,
+}: {
+  banner: Notice | null
+  onChanged: (n: Notice) => void
+}) {
+  const { hasRole } = useAuth()
   const { data, error, loading, q, setQ, setPage } = usePagedSearch(clientsApi.list)
   const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<Client | null>(null)
+  const [archiving, setArchiving] = useState<Client | null>(null)
 
   const handleSaved = (r: ClientSavedResult) => {
     setCreating(false)
-    navigate(`/law-firm/clients/${r.clientId}`, { state: { notice: r.message, tone: r.restored ? 'warning' : 'success' } })
+    setEditing(null)
+    onChanged({
+      notice: r.message,
+      tone: r.restored ? 'warning' : 'success',
+    })
   }
 
   const items = data?.items ?? []
+
+  const actions = (c: Client) => (
+    <div className="flex flex-wrap gap-2">
+      <Link to={`/law-firm/clients/${c.id}`} className={VIEW_LINK}>
+        <Eye className="size-4" />
+        عرض
+      </Link>
+      <Button variant="secondary" onClick={() => setEditing(c)}>
+        تعديل
+      </Button>
+      {hasRole(['ADMIN']) && (
+        <Button variant="danger" onClick={() => setArchiving(c)}>
+          أرشفة
+        </Button>
+      )}
+    </div>
+  )
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
@@ -36,7 +86,7 @@ export default function ClientsPage() {
         </Button>
       </div>
 
-      {navState?.notice && <Alert tone="success" message={navState.notice} />}
+      {banner && <Alert tone={banner.tone ?? 'success'} message={banner.notice} />}
 
       <Input
         label="بحث"
@@ -76,10 +126,10 @@ export default function ClientsPage() {
                     </>
                   )}
                 </p>
-                <Link to={`/law-firm/clients/${c.id}`} className={`${VIEW_LINK} mt-3 w-full`}>
-                  <Eye className="size-4" />
-                  عرض
-                </Link>
+                <div className="mt-2 text-xs text-slate-500">
+                  <LastEditor record={c} />
+                </div>
+                <div className="mt-3">{actions(c)}</div>
               </li>
             ))}
           </ul>
@@ -92,6 +142,7 @@ export default function ClientsPage() {
                   <th className="px-4 py-3 text-start font-medium">الهاتف</th>
                   <th className="px-4 py-3 text-start font-medium">الرقم القومي</th>
                   <th className="px-4 py-3 text-start font-medium">جواز السفر</th>
+                  <th className="px-4 py-3 text-start font-medium">آخر تعديل بواسطة</th>
                   <th className="px-4 py-3 text-start font-medium">إجراءات</th>
                 </tr>
               </thead>
@@ -102,14 +153,16 @@ export default function ClientsPage() {
                     <td className="px-4 py-3 text-slate-600">
                       <bdi dir="ltr">{c.client_phone}</bdi>
                     </td>
-                    <td className="px-4 py-3 text-slate-600">{c.national_id ? <bdi dir="ltr">{c.national_id}</bdi> : '—'}</td>
-                    <td className="px-4 py-3 text-slate-600">{c.passport ? <bdi dir="ltr">{c.passport}</bdi> : '—'}</td>
-                    <td className="px-4 py-3">
-                      <Link to={`/law-firm/clients/${c.id}`} className={VIEW_LINK}>
-                        <Eye className="size-4" />
-                        عرض
-                      </Link>
+                    <td className="px-4 py-3 text-slate-600">
+                      {c.national_id ? <bdi dir="ltr">{c.national_id}</bdi> : '—'}
                     </td>
+                    <td className="px-4 py-3 text-slate-600">
+                      {c.passport ? <bdi dir="ltr">{c.passport}</bdi> : '—'}
+                    </td>
+                    <td className="px-4 py-3 text-slate-600">
+                      <LastEditor record={c} />
+                    </td>
+                    <td className="px-4 py-3">{actions(c)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -120,7 +173,32 @@ export default function ClientsPage() {
         </>
       )}
 
-      {creating && <ClientFormModal onClose={() => setCreating(false)} onSaved={handleSaved} />}
+      {creating && (
+        <ClientFormModal onClose={() => setCreating(false)} onSaved={handleSaved} />
+      )}
+
+      {editing && (
+        <ClientFormModal
+          client={editing}
+          onClose={() => setEditing(null)}
+          onSaved={handleSaved}
+        />
+      )}
+
+      {archiving && (
+        <ConfirmModal
+          title="أرشفة العميل"
+          message={`سيتم أرشفة العميل ${archiving.client_name} ومرفقاته.`}
+          confirmLabel="أرشفة"
+          onClose={() => setArchiving(null)}
+          onConfirm={async () => {
+            const clientName = archiving.client_name
+            await clientsApi.archive(archiving.id)
+            setArchiving(null)
+            onChanged({ notice: `تمت أرشفة العميل ${clientName} بنجاح`, tone: 'success' })
+          }}
+        />
+      )}
     </div>
   )
 }
