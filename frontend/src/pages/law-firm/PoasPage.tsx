@@ -19,7 +19,7 @@ import { partyName } from './poa-utils'
 type Notice = { notice: string; tone?: 'success' | 'warning' }
 
 const VIEW_LINK =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50'
+  'inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-900 hover:bg-slate-50'
 
 const partiesText = (p: Poa) => (p.parties?.length ? p.parties.map(partyName).join('، ') : '—')
 
@@ -53,13 +53,17 @@ function PoasList({
   const items = data?.items ?? []
 
   const actions = (p: Poa) => (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex items-center justify-end gap-2 flex-nowrap">
       <Link to={`/law-firm/poas/${p.id}`} className={VIEW_LINK}>
         <Eye className="size-4" />
         عرض
       </Link>
       {hasRole(['ADMIN']) && (
-        <Button variant="danger" onClick={() => setArchiving(p)}>
+        <Button
+          variant="danger"
+          className="h-10 shrink-0 whitespace-nowrap px-3 text-sm"
+          onClick={() => setArchiving(p)}
+        >
           أرشفة
         </Button>
       )}

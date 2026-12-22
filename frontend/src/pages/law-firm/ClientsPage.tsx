@@ -17,7 +17,7 @@ import { LastEditor } from './components/LastEditor'
 type Notice = { notice: string; tone?: 'success' | 'warning' }
 
 const VIEW_LINK =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50'
+  'inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-900 hover:bg-slate-50'
 
 /** /law-firm/clients — searchable, paginated clients list + create/edit/archive. */
 export default function ClientsPage() {
@@ -61,16 +61,24 @@ function ClientsList({
   const items = data?.items ?? []
 
   const actions = (c: Client) => (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex items-center justify-end gap-2 flex-nowrap">
       <Link to={`/law-firm/clients/${c.id}`} className={VIEW_LINK}>
         <Eye className="size-4" />
         عرض
       </Link>
-      <Button variant="secondary" onClick={() => setEditing(c)}>
+      <Button 
+        variant="secondary" 
+        className="h-10 shrink-0 whitespace-nowrap px-3 text-sm"
+        onClick={() => setEditing(c)}
+      >
         تعديل
       </Button>
       {hasRole(['ADMIN']) && (
-        <Button variant="danger" onClick={() => setArchiving(c)}>
+        <Button 
+          variant="danger" 
+          className="h-10 shrink-0 whitespace-nowrap px-3 text-sm"
+          onClick={() => setArchiving(c)}
+        >
           أرشفة
         </Button>
       )}
