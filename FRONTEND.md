@@ -70,7 +70,7 @@ Every new page added to the system must be documented using this exact schema:
 - **Implemented:** the old cases/corporate cards were replaced by ONE "إدارة مكاتب المحاماة" card. `/litigation` and `/corporate` redirect to `/law-firm/cases` and `/law-firm/companies`. Future apps (Gym, Grocery, Pharmacy) get their own card and database.
 - **User Actions & State Flow:** Click a card → navigate to its route. Logout in the Topbar clears `sessionStorage` and navigates to `/login`.
 - **Future Extension Hooks:** Add a card by appending to the `CARDS` array; module-based licensing can filter cards per firm.
-- **Planned change:** the two cards "سيستم القضايا" (`/litigation`) and "سيستم الشركات" (`/corporate`) will be replaced by **one "مكتب المحاماة" (Law Firm) card** that opens the Law Firm workspace (Section 9). Core cards (attendance, profile, admin cards) stay on the portal. Future apps (Gym, Grocery, Pharmacy) will each get their own card and their own database.
+- **Portal card:** one card "نظام إدارة مكاتب المحاماة" → `/law-firm`. `/litigation` and `/corporate` redirect into the workspace.
 
 ### 6.3 Litigation System (Placeholder) — Planned
 > Superseded: now the **القضايا** / **الشركات** sidebar placeholders (6.13). The old routes redirect.
@@ -183,6 +183,7 @@ Every new page added to the system must be documented using this exact schema:
 - **Route:** `/law-firm` (index → `/law-firm/clients`). **Access:** any authenticated user. **Layout Wrapper:** `LawFirmLayout` inside `PortalLayout`.
 - **UI:** sidebar items العملاء, التوكيلات, القضايا (قريباً), الشركات (قريباً), plus "العودة إلى البوابة". Below `md` the sidebar collapses into a full-width "قائمة مكتب المحاماة" button (header stays minimal per 7.1); from `md` it is a sticky 14rem column.
 - **Responsive Behavior:** tap targets ≥ 44px, `min-w-0` content column, no horizontal scroll.
+- **App shell:** the header (all pages) and the workspace sidebar stay fixed; only the content area scrolls (`overflow-y-auto min-w-0`). Below `md` the menu button stays above the scrolling content.
 
 ---
 
@@ -190,7 +191,9 @@ Every new page added to the system must be documented using this exact schema:
 - **Route:** `/law-firm/clients`. **Access:** any authenticated user.
 - **Connected Endpoints:** `GET /clients?q&page&limit` → `{ items, pagination }`; `POST /clients` → `{ message, restored, matched_by, restored_attachments, client }`.
 - **UI:** title + "إضافة عميل", search input (400ms debounce, resets to page 1), cards `< md` / table `md+`, `Pagination`, `ClientFormModal`.
-- **Flow:** create → client-side checks (name, phone, national_id OR passport) → submit once (button locked) → navigate to detail with a success banner; if `restored = true` the detail shows a **warning banner** ("وُجد عميل مؤرشف بنفس ... وتمت استعادته"). `409` shows the Arabic conflict message (duplicate active client, or national_id and passport belonging to two different clients) with the server text as detail lines.
+- **Flow:** after create/edit/archive, stay on the list, refetch (search resets to page 1) and show a banner. A restored client gets a warning banner that mentions restored attachments.
+- **Row actions:** Clients: View, Edit, Archive (ADMIN, confirm). POAs: View, Archive (ADMIN, confirm).
+- **Column "آخر تعديل بواسطة":** name + date, with creator/editor details. Expects `created_by_user` / `updated_by_user: { id, name } | null` (backend join, not yet provided); falls back to `مستخدم #id` or `—`.
 
 ---
 
@@ -206,6 +209,10 @@ Every new page added to the system must be documented using this exact schema:
 - **Connected Endpoints:** `GET /poas?q&page&limit`, `POST /poas`, `GET /poas/:id`, `DELETE /poas/:id`.
 - **Create rules (client-side, mirrors the API):** number, letter, date required; ≥ 1 party; each party is exactly one of a registered client (picked with `ClientPicker`, search by name/national_id/passport) or a guest name; the same `client_id` cannot repeat (already-used clients are disabled in the picker). `409` → "يوجد توكيل بنفس الرقم والحرف والتاريخ" (archived POAs count).
 - **Detail:** info card, parties (registered → link to the client page), `AttachmentsSection type="POA"`, archive.
+- **Flow:** after create/edit/archive, stay on the list, refetch (search resets to page 1) and show a banner. A restored client gets a warning banner that mentions restored attachments.
+- **Row actions:** Clients: View, Edit, Archive (ADMIN, confirm). POAs: View, Archive (ADMIN, confirm).
+- **Column "آخر تعديل بواسطة":** name + date, with creator/editor details. Expects `created_by_user` / `updated_by_user: { id, name } | null` (backend join, not yet provided); falls back to `مستخدم #id` or `—`.
+- **Types:** `Poa` and `Client` extend `AuditFields`; the `*_user` objects are optional until the backend provides them.
 
 ---
 
