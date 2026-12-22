@@ -16,18 +16,10 @@ interface PortalCard {
 
 const CARDS: PortalCard[] = [
   {
-    to: '/litigation',
-    title: 'سيستم القضايا',
-    description: 'إدارة القضايا والجلسات والتوكيلات والرسوم',
+    to: '/law-firm',
+    title: 'نظام إدارة مكاتب المحاماة',
+    description: 'العملاء والتوكيلات والقضايا والشركات',
     icon: Scale,
-    soon: true,
-  },
-  {
-    to: '/corporate',
-    title: 'سيستم الشركات',
-    description: 'تأسيس الشركات والعقود والجمعيات العمومية',
-    icon: Building2,
-    soon: true,
   },
   {
     to: '/attendance',

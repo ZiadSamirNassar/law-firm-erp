@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { Badge } from './Badge'
 import { Button } from './Button'
+import { useLocation } from 'react-router-dom'
 
 const ITEMS: { to: string; label: string; icon: LucideIcon; soon?: boolean }[] = [
   { to: '/law-firm/clients', label: 'العملاء', icon: Users },
@@ -20,10 +21,11 @@ const LINK = 'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font
  */
 export function LawFirmLayout() {
   const [open, setOpen] = useState(false)
+  const { pathname } = useLocation()
 
   return (
-    <div className="-my-5 mx-[calc(50%-50vw)] flex min-h-[calc(100dvh-3.5rem)] w-screen flex-col gap-0 sm:min-h-[calc(100dvh-4rem)] md:flex-row">
-      <aside className="w-full shrink-0 rounded-none border-b border-slate-200 bg-white p-2 md:w-64 md:border-b-0 md:border-l">
+    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <aside className="max-h-[60%] w-full shrink-0 overflow-y-auto border-b border-slate-200 bg-white p-2 md:max-h-none md:w-64 md:border-b-0 md:border-l">
         <Button
           variant="secondary"
           className="w-full md:hidden"
@@ -56,7 +58,7 @@ export function LawFirmLayout() {
         </nav>
       </aside>
 
-      <div className="min-w-0 flex-1 p-4 sm:p-6">
+      <div key={pathname} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6">
         <div className="mx-auto w-full max-w-5xl">
           <Outlet />
         </div>
