@@ -7,11 +7,11 @@
 ---
 
 ## 0. Conventions & Status
-
+* **Timestamps & Audit:** every table has `created_at` and `updated_at` (`DATETIME`); litigation tables (`cases`, `case_clients`, `case_opponents`, `case_sessions`, `case_fees`) also include `created_by`, `updated_by`, `deleted_at` (paranoid soft delete), and optional `deleted_by` (`INT NULL`, FK -> `users.id`, `ON DELETE SET NULL`).
+* **Cascade Archive & Restore:** soft-deleting a case cascades soft-delete to its dependent records (`case_clients`, `case_opponents`, `case_sessions`, `case_fees`); restoring a case restores its linked records together. Archived clients remain visible in historical cases/POAs while hidden from active client lists.
 * **Scope:** one MySQL database (`law_firm_erp`) for the whole Law Firm app. Future apps (Gym, Grocery, Pharmacy) will use separate databases and are out of scope here.
 * **Physical names:** `snake_case`, plural (`users`, `attendances`, `clients`, `attachments`, `telegram_link_tokens`). Headings below use readable names.
 * **Primary keys:** `INTEGER AUTO_INCREMENT` everywhere (no UUID).
-* **Timestamps:** every table has `created_at` and `updated_at` (`DATETIME`); `clients` also has `deleted_at`.
 * **Status legend:** **Implemented** = Sequelize model exists. **Planned** = documented design, no model yet.
 
 | Table | Status |
@@ -153,7 +153,11 @@ Core table holding lawsuit details (الجدول الرئيسي لتفاصيل �
 | `case_type` | `STRING` | `NOT NULL` | Type of lawsuit (نوع القضية) |
 | `court` | `STRING` | `NOT NULL` | Court or judicial circuit (المحكمة أو الدائرة) |
 | `case_subject` | `TEXT` | `NULLABLE` | Multi-line case description (موضوع القضية) |
-| `created_at` | `DATE` | `NOT NULL` | Creation timestamp (تاريخ الإضافة) |
+| `created_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Creator user ID |
+| `updated_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Last updater user ID |
+| `deleted_at` | `DATETIME` | `NULLABLE` | Soft-delete timestamp (`paranoid`) |
+| `created_at` | `DATETIME` | `NOT NULL` | Creation timestamp |
+| `updated_at` | `DATETIME` | `NOT NULL` | Last update timestamp |
 
 > **Index:** Composite Unique Index on `(case_number, case_date, court)` (منع تكرار نفس القضية في نفس المحكمة والسنة).
 
@@ -169,9 +173,13 @@ Resolves the Many-to-Many relationship between `Cases` and `Clients`, supporting
 | `client_id` | `INTEGER` | `FK -> Clients.id, NULLABLE` | Populated if client is registered (معرف العميل المسجل) |
 | `guest_client_name`| `STRING` | `NULLABLE` | Populated if client is unregistered (اسم الموكل غير المسجل) |
 | `client_state` | `STRING` | `NOT NULL` | Legal capacity in case, e.g., Plaintiff (صفة/حالة الموكل) |
+| `created_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Creator user ID |
+| `updated_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Last updater user ID |
+| `deleted_at` | `DATETIME` | `NULLABLE` | Soft-delete timestamp (`paranoid`) |
+| `created_at` | `DATETIME` | `NOT NULL` | Creation timestamp |
+| `updated_at` | `DATETIME` | `NOT NULL` | Last update timestamp |
 
-> **Validation:** Either `client_id` OR `guest_client_name` MUST be provided (`NOT NULL`) (يجب وجود معرف عميل مسجل أو اسم موكل نصي).
-
+> **Indexes & Validation:** Indexes on `case_id` and `client_id`; XOR validation requiring `client_id` or `guest_client_name`.
 ---
 
 ### 2.3 `CaseOpponents` (الخصوم في القضية)
@@ -183,7 +191,13 @@ Stores one or more opponents per case as plain text names with their legal capac
 | `case_id` | `INTEGER` | `FK -> Cases.id, NOT NULL` | Reference to Case (معرف القضية) |
 | `opponent_name` | `STRING` | `NOT NULL` | Full name of opponent (اسم الخصم) |
 | `opponent_state`| `STRING` | `NULLABLE` | Legal capacity of opponent (صفة/حالة الخصم) |
+| `created_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Creator user ID |
+| `updated_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Last updater user ID |
+| `deleted_at` | `DATETIME` | `NULLABLE` | Soft-delete timestamp (`paranoid`) |
+| `created_at` | `DATETIME` | `NOT NULL` | Creation timestamp |
+| `updated_at` | `DATETIME` | `NOT NULL` | Last update timestamp |
 
+> **Indexes:** Index on `case_id` only; **no** unique index on `opponent_name`.
 ---
 
 ### 2.4 `CaseSessions` (جلسات القضايا)
@@ -199,7 +213,13 @@ Chronological log of court hearings and decisions per case (سجل الجلسا�
 | `session_requirements`| `TEXT` | `NULLABLE` | Required actions/documents (متطلبات الجلسة) |
 | `session_decision`| `TEXT` | `NULLABLE` | Court ruling/decision (قرار الجلسة) |
 | `session_notes` | `TEXT` | `NULLABLE` | Lawyer's internal notes (ملاحظات الجلسة) |
+| `created_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Creator user ID |
+| `updated_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Last updater user ID |
+| `deleted_at` | `DATETIME` | `NULLABLE` | Soft-delete timestamp (`paranoid`) |
+| `created_at` | `DATETIME` | `NOT NULL` | Creation timestamp |
+| `updated_at` | `DATETIME` | `NOT NULL` | Last update timestamp |
 
+> **Indexes:** Composite unique index on `(case_id, session_date, session_time)` (accounting for soft-deleted rows in service/migration logic).
 ---
 
 ### 2.5 `CaseFees` (رسوم وفواتير القضايا)
@@ -212,7 +232,13 @@ Financial invoices linked directly to cases (الفواتير والمطالبا
 | `fees_amount` | `DECIMAL(10, 2)`| `NOT NULL` | Invoice monetary amount (قيمة الفاتورة) |
 | `fees_date` | `DATEONLY` | `NOT NULL` | Invoice issue date (تاريخ الفاتورة) |
 | `fees_description`| `TEXT` | `NULLABLE` | Multi-line billing details (بيان الفاتورة) |
+| `created_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Creator user ID |
+| `updated_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Last updater user ID |
+| `deleted_at` | `DATETIME` | `NULLABLE` | Soft-delete timestamp (`paranoid`) |
+| `created_at` | `DATETIME` | `NOT NULL` | Creation timestamp |
+| `updated_at` | `DATETIME` | `NOT NULL` | Last update timestamp |
 
+> **Indexes & Validation:** Index on `case_id`; positive amount check (`fees_amount > 0`) enforced in DTO/service and SQL `CHECK` constraint where supported.
 ---
 
 ### 2.6 `power_of_attorneys` (التوكيلات القانونية) - Implemented
