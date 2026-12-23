@@ -23,7 +23,7 @@
 | Clients | `clients` | `/clients/*` | `/law-firm/clients`, `/law-firm/clients/:id` | Implemented |
 | Power of Attorney (POA) | `power_of_attorneys`, `poa_clients` | `/poas/*` | `/law-firm/poas`, `/law-firm/poas/:id` | Implemented |
 | Attachments | `attachments` | `/attachments/*` | Upload / view / delete inside client and POA detail pages | Implemented (Supabase Storage) |
-| Litigation / Cases | - | - | `/law-firm/cases` placeholder | **Planned** |
+| Litigation / Cases | `cases`, `case_clients`, `case_opponents`, `case_sessions`, `case_fees` | - | `/law-firm/cases` placeholder | **DB layer done (Step 1)**, API/UI planned |
 | Companies (Corporate) | - | - | `/law-firm/companies` placeholder | **Planned** (Phase 2) |
 
 > The `cases` module is registered in `backend/src/app.module.ts` but has no endpoints yet.
@@ -64,7 +64,7 @@ The system is architected as a **Modular Monolith**, dividing the platform into 
 * **Primary Keys:** every table uses `INTEGER AUTO_INCREMENT` as its primary key (`id`) (no UUIDs).
 * **Timestamps:** every table has `created_at` and `updated_at` (Sequelize `DATE` = MySQL `DATETIME`). `clients` also has `deleted_at` (soft delete).
 * **Database Engine:** MySQL 8.0, charset `utf8mb4` / `utf8mb4_unicode_ci` (required for Arabic text).
-* **Schema sync:** `app.module.ts` runs with `synchronize: false`. New tables and column changes are applied ONLY through `backend/sql/` (latest: `2026-12-clients-poa-attachments.sql`).
+* **Schema sync:** `app.module.ts` runs with `synchronize: false`. New tables and column changes are applied ONLY through `backend/sql/` (latest: `2026-12-23-litigation-tables.sql`).
 **not** alter existing ones. Changes to existing tables need a manual SQL migration under `backend/sql/`.
 * **Application-Level Rules:** rules MySQL cannot enforce natively (e.g. "at least one client per case", `client_id` OR `guest_client_name`, `national_id` OR `passport`) are enforced in DTO validation, Sequelize model validation, and the service layer.
 * **Environment Variables:** secrets and settings are read from environment variables (see Section 4.1); they are no longer hard-coded for the backend.
@@ -146,7 +146,7 @@ A centralized client repository serving both the Litigation and Corporate system
 ---
 
 ### Module D: Case Management System - CMS (نظام إدارة القضايا)
-> **Status: Planned** — no models, endpoints or UI yet (`/law-firm/cases` is a placeholder). POA is already implemented (see Module C/POA API).
+> **Status: Database layer implemented** (models, repositories, SQL migration). API and UI are planned.
 
 #### 1. Cases (ملفات القضايا)
 | Field Name     | Data Type | Constraint         | Description |
@@ -233,32 +233,54 @@ Services are defined in `docker-compose.yml`; all backend modules use the single
 
 ```text
 backend/
-├── sql/                         # Manual SQL migrations for existing databases
+├── sql/                                # Manual SQL migrations for existing databases
 └── src/
-    ├── main.ts                  # Bootstrap: CORS, ValidationPipe, local listen + Vercel handler
-    ├── app.module.ts            # Root module, Sequelize (MySQL) connection
+    ├── main.ts
+    ├── app.module.ts
     ├── common/
-    │   ├── constants/           # security.constants.ts
-    │   ├── decorators/          # @CurrentUser, @Roles
-    │   ├── guards/              # JwtAuthGuard, RolesGuard, TelegramWebhookGuard
-    │   ├── interfaces/          # auth-user, safe-user, telegram.types, paginated, attendance
-    │   └── strategies/          # jwt.strategy.ts
     ├── database/
-    │   ├── models/              # user, attendance, client, attachment, telegram-link-token
-    │   ├── repositories/        # one repository per model
-    │   ├── database.module.ts   # @Global; index.ts exports MODELS / REPOSITORIES
+    │   ├── models/
+    │   │   ├── case.model.ts
+    │   │   ├── case-client.model.ts
+    │   │   ├── case-opponent.model.ts
+    │   │   ├── case-session.model.ts
+    │   │   └── case-fee.model.ts
+    │   ├── repositories/
+    │   │   ├── case.repository.ts
+    │   │   ├── case-client.repository.ts
+    │   │   ├── case-opponent.repository.ts
+    │   │   ├── case-session.repository.ts
+    │   │   └── case-fee.repository.ts
+    │   ├── database.module.ts
     │   └── index.ts
     ├── modules/
-    │   ├── auth/                # Implemented
-    │   ├── users/               # Implemented (+ default admin seeder)
-    │   ├── attendance/          # Implemented
-    │   ├── telegram/            # Implemented
-    │   ├── clients/             # Implemented
-    │   ├── poas/                # Implemented
-    │   ├── attachments/         # Implemented
-    │   ├── cases/               # Registered - Planned
-    │   └── corporate/           # Not created - Planned (Phase 2, shown as "Companies")
-    └── utils/                   # enums.ts, server-time.ts
+    │   ├── auth/
+    │   ├── users/
+    │   ├── attendance/
+    │   ├── telegram/
+    │   ├── clients/
+    │   ├── poas/
+    │   ├── attachments/
+    │   ├── corporate/
+    │   └── cases/                      # Bounded module for Litigation / CMS
+    │       ├── cases.module.ts
+    │       ├── core/                   # ملف القضية الأساسي
+    │       │   ├── cases.controller.ts
+    │       │   ├── cases.service.ts
+    │       │   └── dto/
+    │       ├── parties/                # الموكلون والخصوم في القضية
+    │       │   ├── case-parties.controller.ts
+    │       │   ├── case-parties.service.ts
+    │       │   └── dto/
+    │       ├── sessions/               # الجلسات والقرارات
+    │       │   ├── case-sessions.controller.ts
+    │       │   ├── case-sessions.service.ts
+    │       │   └── dto/
+    │       └── fees/                   # الأتعاب / المصاريف المرتبطة بالقضية
+    │           ├── case-fees.controller.ts
+    │           ├── case-fees.service.ts
+    │           └── dto/
+    └── utils/
 
 frontend/src/                    # api/, components/, context/, guards/, pages/, types/, utils/
 ```

@@ -18,7 +18,7 @@
 | :-- | :-- |
 | `users`, `attendances`, `telegram_link_tokens` | Implemented (API + UI) |
 | `clients`, `power_of_attorneys`, `poa_clients`, `attachments` | Implemented (API + UI) |
-| `cases`, `case_clients`, `case_opponents`, `case_sessions`, `case_fees` | **Planned** |
+| `cases`, `case_clients`, `case_opponents`, `case_sessions`, `case_fees` | DB layer implemented (API + UI planned) |
 
 ---
 
@@ -140,7 +140,9 @@ Short-lived, single-use tokens that link a Telegram chat to a user. Only the SHA
 
 ## 2. Litigation / Case Management Tables (جداول نظام القضايا) — Planned
 
-> **Status:** `cases`, `case_clients`, `case_opponents`, `case_sessions`, `case_fees` are **Planned** (no model yet). `power_of_attorneys` and `poa_clients` (2.6, 2.7) are **Implemented**. All IDs are `INTEGER AUTO_INCREMENT`; every table has `created_at` / `updated_at`.
+> **Status:** `cases`, `case_clients`, `case_opponents`, `case_sessions`, `case_fees` have models, repositories and the migration `backend/sql/2026-12-23-litigation-tables.sql`; API and UI are **Planned**.
+> **Constraints:** `uq_cases_number_date_court`, `uq_case_sessions_slot` (both include archived rows), `case_clients_xor_check`, `case_fees_amount_check`.
+> **Archive / restore:** archiving a case stamps the same `deleted_at` / `deleted_by` on its parties, sessions, fees and their `CASE` / `FEE` attachments; restore brings back only the rows archived with it.
 
 ### 2.1 `Cases` (القضايا)
 Core table holding lawsuit details (الجدول الرئيسي لتفاصيل القضايا).
@@ -155,6 +157,7 @@ Core table holding lawsuit details (الجدول الرئيسي لتفاصيل �
 | `case_subject` | `TEXT` | `NULLABLE` | Multi-line case description (موضوع القضية) |
 | `created_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Creator user ID |
 | `updated_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Last updater user ID |
+| `deleted_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | User who archived the record |
 | `deleted_at` | `DATETIME` | `NULLABLE` | Soft-delete timestamp (`paranoid`) |
 | `created_at` | `DATETIME` | `NOT NULL` | Creation timestamp |
 | `updated_at` | `DATETIME` | `NOT NULL` | Last update timestamp |
@@ -175,6 +178,7 @@ Resolves the Many-to-Many relationship between `Cases` and `Clients`, supporting
 | `client_state` | `STRING` | `NOT NULL` | Legal capacity in case, e.g., Plaintiff (صفة/حالة الموكل) |
 | `created_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Creator user ID |
 | `updated_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Last updater user ID |
+| `deleted_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | User who archived the record |
 | `deleted_at` | `DATETIME` | `NULLABLE` | Soft-delete timestamp (`paranoid`) |
 | `created_at` | `DATETIME` | `NOT NULL` | Creation timestamp |
 | `updated_at` | `DATETIME` | `NOT NULL` | Last update timestamp |
@@ -193,6 +197,7 @@ Stores one or more opponents per case as plain text names with their legal capac
 | `opponent_state`| `STRING` | `NULLABLE` | Legal capacity of opponent (صفة/حالة الخصم) |
 | `created_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Creator user ID |
 | `updated_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Last updater user ID |
+| `deleted_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | User who archived the record |
 | `deleted_at` | `DATETIME` | `NULLABLE` | Soft-delete timestamp (`paranoid`) |
 | `created_at` | `DATETIME` | `NOT NULL` | Creation timestamp |
 | `updated_at` | `DATETIME` | `NOT NULL` | Last update timestamp |
@@ -215,6 +220,7 @@ Chronological log of court hearings and decisions per case (سجل الجلسا�
 | `session_notes` | `TEXT` | `NULLABLE` | Lawyer's internal notes (ملاحظات الجلسة) |
 | `created_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Creator user ID |
 | `updated_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Last updater user ID |
+| `deleted_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | User who archived the record |
 | `deleted_at` | `DATETIME` | `NULLABLE` | Soft-delete timestamp (`paranoid`) |
 | `created_at` | `DATETIME` | `NOT NULL` | Creation timestamp |
 | `updated_at` | `DATETIME` | `NOT NULL` | Last update timestamp |
@@ -234,6 +240,7 @@ Financial invoices linked directly to cases (الفواتير والمطالبا
 | `fees_description`| `TEXT` | `NULLABLE` | Multi-line billing details (بيان الفاتورة) |
 | `created_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Creator user ID |
 | `updated_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Last updater user ID |
+| `deleted_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | User who archived the record |
 | `deleted_at` | `DATETIME` | `NULLABLE` | Soft-delete timestamp (`paranoid`) |
 | `created_at` | `DATETIME` | `NOT NULL` | Creation timestamp |
 | `updated_at` | `DATETIME` | `NOT NULL` | Last update timestamp |
@@ -280,11 +287,11 @@ Resolves the Many-to-Many relationship between `PowerOfAttorneys` and `Clients`,
 | `users` | `attendances` | `1 : N` | `attendances.user_id` -> `users.id` (Cascade Delete) | Implemented |
 | `users` | `telegram_link_tokens` | `1 : N` | `telegram_link_tokens.user_id` -> `users.id` (Cascade Delete) | Implemented |
 | `users` | `clients`, `attachments`, `power_of_attorneys` | `1 : N` | `created_by` / `updated_by` (SET NULL) | Implemented |
-| `cases` | `case_clients` | `1 : N` | `case_clients.case_id` -> `cases.id` (Cascade Delete) | Planned |
-| `clients` | `case_clients` | `1 : N` | `case_clients.client_id` -> `clients.id` (Preserved via Soft Delete) | Planned |
-| `cases` | `case_opponents` | `1 : N` | `case_opponents.case_id` -> `cases.id` (Cascade Delete) | Planned |
-| `cases` | `case_sessions` | `1 : N` | `case_sessions.case_id` -> `cases.id` (Cascade Delete) | Planned |
-| `cases` | `case_fees` | `1 : N` | `case_fees.case_id` -> `cases.id` (Cascade Delete) | Planned |
+| `cases` | `case_clients` | `1 : N` | `case_clients.case_id` -> `cases.id` (Cascade Delete) | Implemented (DB layer) |
+| `clients` | `case_clients` | `1 : N` | `case_clients.client_id` -> `clients.id` (Preserved via Soft Delete) | Implemented (DB layer) |
+| `cases` | `case_opponents` | `1 : N` | `case_opponents.case_id` -> `cases.id` (Cascade Delete) | Implemented (DB layer) |
+| `cases` | `case_sessions` | `1 : N` | `case_sessions.case_id` -> `cases.id` (Cascade Delete) | Implemented (DB layer) |
+| `cases` | `case_fees` | `1 : N` | `case_fees.case_id` -> `cases.id` (Cascade Delete) | Implemented (DB layer) |
 | `power_of_attorneys` | `poa_clients` | `1 : N` | `poa_clients.poa_id` -> `power_of_attorneys.id` (Cascade Delete) | Implemented |
 | `clients` | `poa_clients` | `1 : N` | `poa_clients.client_id` -> `clients.id` (Preserved via Soft Delete) | Implemented |
 | `clients / power_of_attorneys` | `attachments` | `1 : N` (Polymorphic) | `attachable_*` (no FK) | Implemented (CLIENT, POA) |
