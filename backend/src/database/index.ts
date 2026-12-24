@@ -62,6 +62,7 @@ export * from './models/poa-client.model.js';
 export * from './models/power-of-attorney.model.js';
 export * from './models/user.model.js';
 export * from './repositories/attachments.repository.js';
+export * from './repositories/attendance.repository.js';
 export * from './repositories/case-clients.repository.js';
 export * from './repositories/case-fees.repository.js';
 export * from './repositories/case-opponents.repository.js';
