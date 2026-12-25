@@ -19,7 +19,7 @@
 | `users`, `attendances`, `telegram_link_tokens` | Implemented (API + UI) |
 | `clients`, `power_of_attorneys`, `poa_clients`, `attachments` | Implemented (API + UI) |
 | `cases`, `case_clients`, `case_opponents`, `case_sessions` | DB layer implemented (API + UI planned) |
-| `expenses` | SQL migration ready; model, API and UI **Planned** |
+| `expenses` | DB layer implemented (API + UI planned) |
 
 ---
 
