@@ -9,9 +9,15 @@ export enum AttachableType {
   FEE = 'FEE',
   POA = 'POA',
   CLIENT = 'CLIENT', // appended last: matches the ENUM order in the SQL migration
+  EXPENSE = 'EXPENSE',
 }
 
 export enum AttendanceStatus {
   PRESENT = 'PRESENT',
   ABSENT = 'ABSENT',
+}
+
+export enum ExpenseEntityType {
+  CASE = 'CASE',
+  COMPANY = 'COMPANY',
 }
