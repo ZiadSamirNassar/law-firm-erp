@@ -7,8 +7,8 @@
 ---
 
 ## 0. Conventions & Status
-* **Timestamps & Audit:** every table has `created_at` and `updated_at` (`DATETIME`); litigation tables (`cases`, `case_clients`, `case_opponents`, `case_sessions`, `case_fees`) also include `created_by`, `updated_by`, `deleted_at` (paranoid soft delete), and optional `deleted_by` (`INT NULL`, FK -> `users.id`, `ON DELETE SET NULL`).
-* **Cascade Archive & Restore:** soft-deleting a case cascades soft-delete to its dependent records (`case_clients`, `case_opponents`, `case_sessions`, `case_fees`); restoring a case restores its linked records together. Archived clients remain visible in historical cases/POAs while hidden from active client lists.
+* **Timestamps & Audit:** every table has `created_at` and `updated_at` (`DATETIME`); litigation tables (`cases`, `case_clients`, `case_opponents`, `case_sessions`) and `expenses` also include `created_by`, `updated_by`, `deleted_by` (`INT NULL`, FK -> `users.id`, `ON DELETE SET NULL`) and `deleted_at` (paranoid soft delete).
+* **Cascade Archive & Restore:** archiving a case soft-deletes `case_clients`, `case_opponents`, `case_sessions`, its `expenses` (`entity_type = 'CASE'`) and the related attachments (`CASE`, `EXPENSE`); restoring the case restores only the rows archived with it. `expenses` has no FK to its parent, so the application performs this cascade. Archived clients remain visible in historical cases/POAs while hidden from active client lists.
 * **Scope:** one MySQL database (`law_firm_erp`) for the whole Law Firm app. Future apps (Gym, Grocery, Pharmacy) will use separate databases and are out of scope here.
 * **Physical names:** `snake_case`, plural (`users`, `attendances`, `clients`, `attachments`, `telegram_link_tokens`). Headings below use readable names.
 * **Primary keys:** `INTEGER AUTO_INCREMENT` everywhere (no UUID).
@@ -18,7 +18,8 @@
 | :-- | :-- |
 | `users`, `attendances`, `telegram_link_tokens` | Implemented (API + UI) |
 | `clients`, `power_of_attorneys`, `poa_clients`, `attachments` | Implemented (API + UI) |
-| `cases`, `case_clients`, `case_opponents`, `case_sessions`, `case_fees` | DB layer implemented (API + UI planned) |
+| `cases`, `case_clients`, `case_opponents`, `case_sessions` | DB layer implemented (API + UI planned) |
+| `expenses` | SQL migration ready; model, API and UI **Planned** |
 
 ---
 
@@ -101,23 +102,25 @@ Centralized registry of registered clients shared between Litigation and Compani
 ---
 
 ### 1.4 `attachments` (جدول المرفقات الموحد - Polymorphic) — Implemented (API + UI)
-Single unified table storing documents for Cases, Case Fees, and Power of Attorneys (جدول موحد لحفظ المستندات المرفقة).
+Single table storing documents for Clients, Cases, Expenses and Powers of Attorney (جدول موحد لحفظ المستندات المرفقة).
 
 | Column Name | Data Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
 | `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Unique attachment ID (المعرف الفريد للمرفق) |
 | `document_name` | `STRING` | `NOT NULL` | User-defined document title (اسم المستند) |
-| `file_path` | `STRING` | `NOT NULL` | Storage path or URL (مسار الملف) |
-| `attachable_type` | `ENUM` | `NOT NULL` | `'CASE'`, `'FEE'`, `'POA'`, `'CLIENT'` (API supports `CLIENT` and `POA` today) |
+| `file_path` | `STRING` | `NOT NULL` | Storage key (مسار الملف) |
+| `attachable_type` | `ENUM('CASE','FEE','POA','CLIENT','EXPENSE')` | `NOT NULL` | Parent type. The API supports `CLIENT` and `POA` today; `CASE` and `EXPENSE` are planned |
 | `attachable_id` | `INTEGER` | `NOT NULL` | ID of the parent record (no real FK; the service layer must verify it) |
 | `created_at` | `DATETIME` | `NOT NULL` | Upload timestamp (تاريخ الرفع) |
 | `updated_at` | `DATETIME` | `NOT NULL` | Last update timestamp |
 | `created_by` / `updated_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Audit |
-| `deleted_at` | `DATETIME` | `NULLABLE` | Soft delete (`paranoid`). Archiving a client soft-deletes its attachments; restoring the client restores only those archived with it. Physical files are never deleted on soft delete. |
-> `file_path` stores the **storage key** (not a URL). Download links are signed and temporary.
-> `POST /attachments` stores **one file per request** (`attachable_type` = `CLIENT` | `POA`). Multi-document uploads (e.g. national ID front + back) are separate requests, each with its own row.
+| `deleted_at` | `DATETIME` | `NULLABLE` | Soft delete (`paranoid`). Archiving a parent soft-deletes its attachments; restoring it restores only those archived with it. Physical files are never deleted on soft delete. |
 
-> **Index:** Composite Index `attachments_attachable_idx` on `(attachable_type, attachable_id)` (فهرس مركب لتسريع جلب مرفقات أي سجل).
+> **`FEE` is deprecated:** it stays in the DB enum for backward compatibility only. Do not write new `FEE` rows; use `EXPENSE`. The migration repoints existing `FEE` rows that belong to a `case_fees` record.
+> `file_path` stores the **storage key** (not a URL). Download links are signed and temporary.
+> `POST /attachments` stores **one file per request** (`attachable_type` = `CLIENT` | `POA`). Multi-document uploads are separate requests, each with its own row.
+
+> **Index:** Composite Index `attachments_attachable_idx` on `(attachable_type, attachable_id)`.
 
 ---
 
@@ -140,7 +143,7 @@ Short-lived, single-use tokens that link a Telegram chat to a user. Only the SHA
 
 ## 2. Litigation / Case Management Tables (جداول نظام القضايا) — Planned
 
-> **Status:** `cases`, `case_clients`, `case_opponents`, `case_sessions`, `case_fees` have models, repositories and the migration `backend/sql/2026-12-23-litigation-tables.sql`; API and UI are **Planned**.
+> **Status:** `cases`, `case_clients`, `case_opponents`, `case_sessions` have models and repositories; API and UI are **Planned**. `expenses` (2.5) replaces the former `case_fees` table. `power_of_attorneys` and `poa_clients` (2.6, 2.7) are **Implemented**. All IDs are `INTEGER AUTO_INCREMENT`; every table has `created_at` / `updated_at`.
 > **Constraints:** `uq_cases_number_date_court`, `uq_case_sessions_slot` (both include archived rows), `case_clients_xor_check`, `case_fees_amount_check`.
 > **Archive / restore:** archiving a case stamps the same `deleted_at` / `deleted_by` on its parties, sessions, fees and their `CASE` / `FEE` attachments; restore brings back only the rows archived with it.
 
@@ -228,24 +231,27 @@ Chronological log of court hearings and decisions per case (سجل الجلسا�
 > **Indexes:** Composite unique index on `(case_id, session_date, session_time)` (accounting for soft-deleted rows in service/migration logic).
 ---
 
-### 2.5 `CaseFees` (رسوم وفواتير القضايا)
-Financial invoices linked directly to cases (الفواتير والمطالبات المالية المرتبطة بالقضايا).
+### 2.5 `expenses` (المصروفات) — Planned
+Unified polymorphic expenses for Litigation (`CASE`) and Corporate (`COMPANY`, Phase 2). Replaces `case_fees` (جدول موحد لمصروفات القضايا والشركات).
 
 | Column Name | Data Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Unique invoice ID (المعرف الفريد للفاتورة) |
-| `case_id` | `INTEGER` | `FK -> Cases.id, NOT NULL` | Reference to Case (معرف القضية) |
-| `fees_amount` | `DECIMAL(10, 2)`| `NOT NULL` | Invoice monetary amount (قيمة الفاتورة) |
-| `fees_date` | `DATEONLY` | `NOT NULL` | Invoice issue date (تاريخ الفاتورة) |
-| `fees_description`| `TEXT` | `NULLABLE` | Multi-line billing details (بيان الفاتورة) |
-| `created_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Creator user ID |
-| `updated_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Last updater user ID |
-| `deleted_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | User who archived the record |
-| `deleted_at` | `DATETIME` | `NULLABLE` | Soft-delete timestamp (`paranoid`) |
-| `created_at` | `DATETIME` | `NOT NULL` | Creation timestamp |
-| `updated_at` | `DATETIME` | `NOT NULL` | Last update timestamp |
+| `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Unique expense ID |
+| `entity_type` | `ENUM('CASE','COMPANY')` | `NOT NULL` | Parent type (نوع الجهة) |
+| `entity_id` | `INTEGER` | `NULLABLE` | Parent ID (no DB FK); required by the service for `CASE` and `COMPANY` |
+| `amount` | `DECIMAL(12,2)` | `NOT NULL, CHECK (amount > 0)` | Expense amount (المبلغ) |
+| `expense_date` | `DATEONLY` | `NOT NULL` | Date of the expense (تاريخ المصروف) |
+| `category` | `STRING` | `NULLABLE` | Category (التصنيف) |
+| `description` | `TEXT` | `NULLABLE` | Details (البيان) |
+| `created_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Who recorded the expense |
+| `updated_by` / `deleted_by` | `INTEGER` | `FK -> users.id, NULLABLE, ON DELETE SET NULL` | Audit |
+| `deleted_at` | `DATETIME` | `NULLABLE` | Soft delete (`paranoid`) |
+| `created_at` / `updated_at` | `DATETIME` | `NOT NULL` | Timestamps |
 
-> **Indexes & Validation:** Index on `case_id`; positive amount check (`fees_amount > 0`) enforced in DTO/service and SQL `CHECK` constraint where supported.
+> **Indexes:** `(entity_type, entity_id)`, `expense_date`, `deleted_at`.
+> **Service rules:** the parent must exist and not be archived; `COMPANY` is rejected until Phase 2; attachments (`EXPENSE`) are archived by application code.
+> No `paid_by`, reimbursement or collection status columns.
+
 ---
 
 ### 2.6 `power_of_attorneys` (التوكيلات القانونية) - Implemented
@@ -287,12 +293,14 @@ Resolves the Many-to-Many relationship between `PowerOfAttorneys` and `Clients`,
 | `users` | `attendances` | `1 : N` | `attendances.user_id` -> `users.id` (Cascade Delete) | Implemented |
 | `users` | `telegram_link_tokens` | `1 : N` | `telegram_link_tokens.user_id` -> `users.id` (Cascade Delete) | Implemented |
 | `users` | `clients`, `attachments`, `power_of_attorneys` | `1 : N` | `created_by` / `updated_by` (SET NULL) | Implemented |
+| `users` | `cases`, `case_clients`, `case_opponents`, `case_sessions` | `1 : N` | `created_by` / `updated_by` / `deleted_by` (SET NULL) | Implemented (DB layer) |
+| `users` | `expenses` | `1 : N` | `created_by` / `updated_by` / `deleted_by` (SET NULL) | Planned |
 | `cases` | `case_clients` | `1 : N` | `case_clients.case_id` -> `cases.id` (Cascade Delete) | Implemented (DB layer) |
 | `clients` | `case_clients` | `1 : N` | `case_clients.client_id` -> `clients.id` (Preserved via Soft Delete) | Implemented (DB layer) |
 | `cases` | `case_opponents` | `1 : N` | `case_opponents.case_id` -> `cases.id` (Cascade Delete) | Implemented (DB layer) |
 | `cases` | `case_sessions` | `1 : N` | `case_sessions.case_id` -> `cases.id` (Cascade Delete) | Implemented (DB layer) |
-| `cases` | `case_fees` | `1 : N` | `case_fees.case_id` -> `cases.id` (Cascade Delete) | Implemented (DB layer) |
+| `cases` / companies (Phase 2) | `expenses` | `1 : N` (Polymorphic) | `entity_type` + `entity_id` (no DB FK) | Planned |
 | `power_of_attorneys` | `poa_clients` | `1 : N` | `poa_clients.poa_id` -> `power_of_attorneys.id` (Cascade Delete) | Implemented |
 | `clients` | `poa_clients` | `1 : N` | `poa_clients.client_id` -> `clients.id` (Preserved via Soft Delete) | Implemented |
-| `clients / power_of_attorneys` | `attachments` | `1 : N` (Polymorphic) | `attachable_*` (no FK) | Implemented (CLIENT, POA) |
-| `cases / case_fees / power_of_attorneys` | `attachments` | `1 : N` (Polymorphic) | `attachable_id` + `attachable_type` (no DB FK) | Planned (CASE, FEE) |
+| `clients` / `power_of_attorneys` | `attachments` | `1 : N` (Polymorphic) | `attachable_*` (no FK) | Implemented (`CLIENT`, `POA`) |
+| `cases` / `expenses` | `attachments` | `1 : N` (Polymorphic) | `attachable_*` (no FK) | Planned (`CASE`, `EXPENSE`) |

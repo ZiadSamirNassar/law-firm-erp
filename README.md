@@ -23,7 +23,8 @@
 | Clients | `clients` | `/clients/*` | `/law-firm/clients`, `/law-firm/clients/:id` | Implemented |
 | Power of Attorney (POA) | `power_of_attorneys`, `poa_clients` | `/poas/*` | `/law-firm/poas`, `/law-firm/poas/:id` | Implemented |
 | Attachments | `attachments` | `/attachments/*` | Upload / view / delete inside client and POA detail pages | Implemented (Supabase Storage) |
-| Litigation / Cases | `cases`, `case_clients`, `case_opponents`, `case_sessions`, `case_fees` | - | `/law-firm/cases` placeholder | **DB layer done (Step 1)**, API/UI planned |
+| Litigation / Cases | `cases`, `case_clients`, `case_opponents`, `case_sessions` | - | `/law-firm/cases` placeholder | **DB layer done**, API/UI planned |
+| Expenses | `expenses` (SQL only) | - | - | **Planned** |
 | Companies (Corporate) | - | - | `/law-firm/companies` placeholder | **Planned** (Phase 2) |
 
 > The `cases` module is registered in `backend/src/app.module.ts` but has no endpoints yet.
@@ -48,7 +49,7 @@ The system is architected as a **Modular Monolith**, dividing the platform into 
 
 1. **Core & Shared Services (الخدمات الأساسية المشتركة):** Manages staff accounts, role-based permissions, GPS location-based daily attendance, unified client registry, and centralized document attachments (تتضمن إدارة الموظفين، الصلاحيات، الحضور اليومي باللوكيشن، سجل العملاء الموحد، ونظام المرفقات المركزي).
 
-2. **Litigation / Case Management System - CMS (نظام إدارة القضايا - المرحلة الأولى):** Dedicated to managing court cases, hearing sessions, powers of attorney, and case-related financial fees (يختص بإدارة ملفات القضايا، الجلسات، التوكيلات القانونية، والرسوم القضائية).
+2. **Litigation / Case Management System - CMS (نظام إدارة القضايا - المرحلة الأولى):** Dedicated to managing court cases, hearing sessions, powers of attorney, and case-related expenses (يختص بإدارة ملفات القضايا، الجلسات، التوكيلات القانونية، والرسوم القضائية).
 
 3. **Companies / Corporate Management (نظام إدارة الشركات - المرحلة الثانية) — Planned:** company incorporation, corporate contracts, and general assemblies. It appears as the **"Companies"** item inside the Law Firm sidebar and is not a separate application *(Scheduled for Phase 2)*.
 
@@ -64,7 +65,7 @@ The system is architected as a **Modular Monolith**, dividing the platform into 
 * **Primary Keys:** every table uses `INTEGER AUTO_INCREMENT` as its primary key (`id`) (no UUIDs).
 * **Timestamps:** every table has `created_at` and `updated_at` (Sequelize `DATE` = MySQL `DATETIME`). `clients` also has `deleted_at` (soft delete).
 * **Database Engine:** MySQL 8.0, charset `utf8mb4` / `utf8mb4_unicode_ci` (required for Arabic text).
-* **Schema sync:** `app.module.ts` runs with `synchronize: false`. New tables and column changes are applied ONLY through `backend/sql/` (latest: `2026-12-23-litigation-tables.sql`).
+* **Schema sync:** `app.module.ts` runs with `synchronize: false`. Changes are applied ONLY through `backend/sql/` (latest: `2026-12-24-expenses-replace-case-fees.sql`).
 **not** alter existing ones. Changes to existing tables need a manual SQL migration under `backend/sql/`.
 * **Application-Level Rules:** rules MySQL cannot enforce natively (e.g. "at least one client per case", `client_id` OR `guest_client_name`, `national_id` OR `passport`) are enforced in DTO validation, Sequelize model validation, and the service layer.
 * **Environment Variables:** secrets and settings are read from environment variables (see Section 4.1); they are no longer hard-coded for the backend.
@@ -179,14 +180,14 @@ A centralized client repository serving both the Litigation and Corporate system
 * **Relationship:** Linked directly to **Clients** (`Many-to-Many` via `PoaClients`), NOT to specific cases, supporting both registered clients (`client_id`) and unregistered guest names (`guest_client_name`) in the same document (التوكيل يرتبط بالموكلين وليس بقضية محددة).
 * **Fields:** `id`, `power_number` (رقم التوكيل - إجباري), `power_letter` (حرف التوكيل - إجباري), `power_date` (تاريخ التوكيل), `created_at`, `updated_at`.
 
-#### 5. Cases Fees (الرسوم والمطالبات المالية)
-* **Relationship:** Linked directly to **Cases** (`1:N`), NOT to Clients (ترتبط الفواتير بالقضية مباشرة).
-* **Fields:** `id`, `case_id` (FK), `fees_amount` (مبلغ الفاتورة), `fees_date` (تاريخ الفاتورة), `fees_description` (بيان الفاتورة - نص متعدد الأسطر), `created_at`, `updated_at`.
+#### 5. Expenses (المصروفات)
+* **Relationship:** polymorphic (`entity_type` + `entity_id`), for Cases now and Companies in Phase 2.
+* **Fields:** `id`, `entity_type`, `entity_id`, `amount` (> 0), `expense_date`, `category`, `description`, audit and soft-delete columns. The recorder is `created_by`.
 
 ---
 
 ### Module E: Unified Attachments System (نظام المرفقات الموحد)
-> **Status: Implemented** — `attachments` model + `/attachments/*` API + UI (client and POA detail pages). `attachable_type` supports `CLIENT` and `POA` (`CASE`/`FEE` planned). Files live in a private Supabase Storage bucket; downloads use temporary signed URLs (10 min). `POST /attachments` accepts **one file per request**; multiple files (e.g. ID front/back) are separate requests.
+> **Status: Implemented** for `CLIENT` and `POA`; `CASE` and `EXPENSE` are planned. `FEE` is deprecated.
 
 A centralized `Attachments` table implementing a **Polymorphic Association** (`attachable_type` + `attachable_id`) to support unlimited file uploads (each with `document_name` and `file_path`) across **Cases**, **Case Fees**, and **Power of Attorney** records
 (جدول مركزي للمرفقات يتيح رفع عدد غير محدود من المستندات مع تسمية كل مستند).
@@ -196,6 +197,7 @@ A centralized `Attachments` table implementing a **Polymorphic Association** (`a
 > * Attachments are **deleted manually** in service code (records and physical files) when their parent case, fee, or POA is deleted (حذف المرفقات يدوياً من الكود عند حذف القضية أو الرسم أو التوكيل).
 
 ---
+
 ## 4. Development Environment (بيئة التشغيل)
 
 Services are defined in `docker-compose.yml`; all backend modules use the single database `law_firm_erp`:

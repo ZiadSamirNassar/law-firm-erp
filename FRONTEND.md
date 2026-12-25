@@ -80,7 +80,7 @@ Every new page added to the system must be documented using this exact schema:
 - **Connected Endpoints:** None yet.
 - **UI Sections & Components:** `ComingSoon` shell: icon, title, "قريباً - جاري التطوير" badge, back-to-portal button.
 - **User Actions & State Flow:** Back button → `/portal`.
-- **Future Extension Hooks:** Cases, Sessions, Power of Attorney, Fees and Attachments pages will live under `/litigation/*`.
+- **Future Extension Hooks:** Cases, Sessions, Expenses and Attachments pages will live under `/law-firm/cases`.
 
 ### 6.4 Corporate System (Placeholder) — Planned (Phase 2)
 > Superseded: now the **القضايا** / **الشركات** sidebar placeholders (6.13). The old routes redirect.
@@ -221,7 +221,7 @@ Every new page added to the system must be documented using this exact schema:
 - **Upload flow:** pick one or many files → client checks (pdf/jpeg/png/webp, ≤ 4MB) → each file gets an editable `document_name` → "رفع" sends **one request per file sequentially** (front/back of an ID = two files); failed files stay in the list with their error and can be retried; button locked while uploading.
 - **View:** opens the signed URL in a new tab (`noopener`, https only); popup-blocked fallback shows an "فتح الملف" link. **Delete:** ADMIN only, confirmation modal.
 - **Errors (`axios.ts`):** `413` "حجم الملف أكبر من 4MB"; `502` storage unreachable; `503` storage not configured (on `/attachments` and `/clients`); `409` on `/clients` and `/poas` have dedicated Arabic messages.
-- **Placeholders:** `/law-firm/cases` (القضايا) and `/law-firm/companies` (الشركات, Phase 2) use `ComingSoon`.
+- **Placeholders:** `/law-firm/cases` (القضايا) and `/law-firm/companies` (الشركات, Phase 2) use `ComingSoon` Expenses (`مصروفات`) have no page yet; they will appear inside the case detail page, and later the company page.
 
 ---
 
