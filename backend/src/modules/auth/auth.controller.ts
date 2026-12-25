@@ -46,7 +46,6 @@ export class AuthController {
     @CurrentUser() user: AuthUser,
     @Body() dto: ChangePasswordDto,
   ): Promise<{ message: string }> {
-    console.log({user, dto});
     return this.authService.changePassword(user.id, dto);
   }
 }

@@ -94,7 +94,6 @@ export class AuthService {
     userId: number,
     dto: ChangePasswordDto,
   ): Promise<{ message: string }> {
-    console.log('changePassword service');
     if (dto.new_password !== dto.confirm_password) {
       throw new BadRequestException(
         'confirm_password does not match new_password',
