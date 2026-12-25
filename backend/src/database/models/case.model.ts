@@ -1,7 +1,6 @@
 import { Column, DataType, HasMany, Index, Table } from 'sequelize-typescript';
 import { AuditedCreationAttributes, AuditedModel } from './audited.model.js';
 import { CaseClient } from './case-client.model.js';
-import { CaseFee } from './case-fee.model.js';
 import { CaseOpponent } from './case-opponent.model.js';
 import { CaseSession } from './case-session.model.js';
 
@@ -43,7 +42,4 @@ export class Case extends AuditedModel<Case, CaseCreationAttributes> {
 
   @HasMany(() => CaseSession)
   declare sessions?: CaseSession[];
-
-  @HasMany(() => CaseFee)
-  declare fees?: CaseFee[];
 }

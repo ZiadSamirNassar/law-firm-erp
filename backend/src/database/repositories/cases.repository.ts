@@ -1,14 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { CreationAttributes, Op, Transaction, WhereOptions } from 'sequelize';
-import { AttachableType } from '../../utils/enums.js';
+import { AttachableType, ExpenseEntityType } from '../../utils/enums.js';
 import { Attachment } from '../models/attachment.model.js';
 import { CaseClient, CaseClientCreationAttributes } from '../models/case-client.model.js';
-import { CaseFee } from '../models/case-fee.model.js';
 import { CaseOpponent, CaseOpponentCreationAttributes } from '../models/case-opponent.model.js';
 import { CaseSession } from '../models/case-session.model.js';
 import { Case, CaseCreationAttributes } from '../models/case.model.js';
 import { Client } from '../models/client.model.js';
+import { Expense } from '../models/expense.model.js';
 import { archiveTimestamp } from './soft-delete.js';
 
 export type UpdatableCaseFields = Partial<
@@ -22,7 +22,7 @@ export class CasesRepository {
     @InjectModel(CaseClient) private readonly caseClientModel: typeof CaseClient,
     @InjectModel(CaseOpponent) private readonly opponentModel: typeof CaseOpponent,
     @InjectModel(CaseSession) private readonly sessionModel: typeof CaseSession,
-    @InjectModel(CaseFee) private readonly feeModel: typeof CaseFee,
+    @InjectModel(Expense) private readonly expenseModel: typeof Expense,
     @InjectModel(Attachment) private readonly attachmentModel: typeof Attachment,
   ) {}
 
@@ -45,7 +45,8 @@ export class CasesRepository {
   }
 
   /**
-   * Finds an active case with its active parties, sessions and fees.
+   * Finds an active case with its active parties and sessions.
+   * Expenses are polymorphic: read them through ExpensesRepository.findPageByEntity.
    * Archived clients are still returned, so the case history stays intact.
    */
   async findByIdWithDetails(id: number): Promise<Case | null> {
@@ -58,7 +59,6 @@ export class CasesRepository {
         },
         { model: CaseOpponent, separate: true },
         { model: CaseSession, separate: true, order: [['session_date', 'ASC'], ['session_time', 'ASC']] },
-        { model: CaseFee, separate: true, order: [['fees_date', 'ASC'], ['id', 'ASC']] },
       ],
     });
   }
@@ -96,7 +96,7 @@ export class CasesRepository {
   }
 
   /**
-   * Soft-deletes a case, its parties, sessions, fees and their attachments in one transaction.
+   * Soft-deletes a case, its parties, sessions, expenses and their attachments in one transaction.
    * All rows get the same deleted_at / deleted_by, which is what `restore` matches on.
    * @returns false if there is no active case with this ID.
    */
@@ -114,7 +114,7 @@ export class CasesRepository {
       await this.caseClientModel.update(values, options);
       await this.opponentModel.update(values, options);
       await this.sessionModel.update(values, options);
-      await this.feeModel.update(values, options);
+      await this.expenseModel.update(values, { ...options, where: this.expensesOf(id) });
       await this.attachmentModel.update(
         { deleted_at, updated_by: userId },
         { where: attachmentsWhere, transaction },
@@ -151,7 +151,10 @@ export class CasesRepository {
       await this.caseClientModel.update(values, options);
       await this.opponentModel.update(values, options);
       await this.sessionModel.update(values, options);
-      await this.feeModel.update(values, options);
+      await this.expenseModel.update(values, {
+        ...options,
+        where: { ...this.expensesOf(id), deleted_at, deleted_by },
+      });
       await this.attachmentModel.update(
         { deleted_at: null, updated_by: userId },
         {
@@ -165,10 +168,15 @@ export class CasesRepository {
     });
   }
 
-  /** Condition matching the attachments of a case and of all its fees (archived fees included). */
+  /** Condition matching the expenses of a case. */
+  private expensesOf(caseId: number) {
+    return { entity_type: ExpenseEntityType.CASE, entity_id: caseId };
+  }
+
+  /** Condition matching the attachments of a case and of all its expenses (archived ones included). */
   private async attachmentsOf(caseId: number, transaction: Transaction): Promise<WhereOptions> {
-    const fees = await this.feeModel.findAll({
-      where: { case_id: caseId },
+    const expenses = await this.expenseModel.findAll({
+      where: this.expensesOf(caseId),
       attributes: ['id'],
       paranoid: false,
       transaction,
@@ -176,7 +184,7 @@ export class CasesRepository {
     return {
       [Op.or]: [
         { attachable_type: AttachableType.CASE, attachable_id: caseId },
-        { attachable_type: AttachableType.FEE, attachable_id: { [Op.in]: fees.map((f) => f.id) } },
+        { attachable_type: AttachableType.EXPENSE, attachable_id: { [Op.in]: expenses.map((e) => e.id) } },
       ],
     };
   }
