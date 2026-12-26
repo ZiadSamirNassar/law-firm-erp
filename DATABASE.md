@@ -18,7 +18,8 @@
 | :-- | :-- |
 | `users`, `attendances`, `telegram_link_tokens` | Implemented (API + UI) |
 | `clients`, `power_of_attorneys`, `poa_clients`, `attachments` | Implemented (API + UI) |
-| `cases`, `case_clients`, `case_opponents`, `case_sessions` | DB layer implemented (API + UI planned) |
+| `cases`, `case_clients`, `case_opponents` | Implemented (API; UI planned) |
+| `case_sessions` | DB layer implemented (API + UI planned) |
 | `expenses` | DB layer implemented (API + UI planned) |
 
 ---
@@ -143,9 +144,9 @@ Short-lived, single-use tokens that link a Telegram chat to a user. Only the SHA
 
 ## 2. Litigation / Case Management Tables (جداول نظام القضايا) — Planned
 
-> **Status:** `cases`, `case_clients`, `case_opponents`, `case_sessions` have models and repositories; API and UI are **Planned**. `expenses` (2.5) replaces the former `case_fees` table. `power_of_attorneys` and `poa_clients` (2.6, 2.7) are **Implemented**. All IDs are `INTEGER AUTO_INCREMENT`; every table has `created_at` / `updated_at`.
-> **Constraints:** `uq_cases_number_date_court`, `uq_case_sessions_slot` (both include archived rows), `case_clients_xor_check`, `case_fees_amount_check`.
-> **Archive / restore:** archiving a case stamps the same `deleted_at` / `deleted_by` on its parties, sessions, fees and their `CASE` / `FEE` attachments; restore brings back only the rows archived with it.
+> **Status:** core and parties API implemented; sessions and UI are planned. `expenses` (2.5) replaces the former `case_fees` table.
+> **Constraints:** `uq_cases_number_date_court`, `uq_case_sessions_slot` (both include archived rows), `case_clients_xor_check`, `expenses_amount_check`.
+> **Archive / restore:** archiving a case stamps the same `deleted_at` / `deleted_by` on its parties, sessions, expenses and their `CASE` / `EXPENSE` attachments; restore brings back only the rows archived with it.
 
 ### 2.1 `Cases` (القضايا)
 Core table holding lawsuit details (الجدول الرئيسي لتفاصيل القضايا).

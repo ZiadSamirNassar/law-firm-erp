@@ -147,7 +147,10 @@ A centralized client repository serving both the Litigation and Corporate system
 ---
 
 ### Module D: Case Management System - CMS (نظام إدارة القضايا)
-> **Status: Database layer implemented** (models, repositories, SQL migration). API and UI are planned.
+> **Status:** database layer and core + parties API implemented. Sessions, expenses API, attachments and UI are planned.
+> * A case keeps at least one client. Archive and restore are ADMIN only.
+> * An archived case still reserves its `(case_number, case_date, court)`: restore it instead of creating it again.
+> * Restore brings back only the records archived together with the case.
 
 #### 1. Cases (ملفات القضايا)
 | Field Name     | Data Type | Constraint         | Description |
