@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { CreationAttributes, Op, Transaction, WhereOptions } from 'sequelize';
+import { Op, Transaction, WhereOptions } from 'sequelize';
 import { AttachableType, ExpenseEntityType } from '../../utils/enums.js';
+import { escapeLike } from '../../utils/pagination.js';
 import { Attachment } from '../models/attachment.model.js';
 import { CaseClient, CaseClientCreationAttributes } from '../models/case-client.model.js';
 import { CaseOpponent, CaseOpponentCreationAttributes } from '../models/case-opponent.model.js';
@@ -14,6 +15,32 @@ import { archiveTimestamp } from './soft-delete.js';
 export type UpdatableCaseFields = Partial<
   Pick<Case, 'case_number' | 'case_date' | 'case_type' | 'court' | 'case_subject' | 'updated_by'>
 >;
+
+export interface CaseSearchFilters {
+  q?: string;
+  court?: string;
+  case_type?: string;
+  case_date?: string;
+  client_id?: number;
+  archived?: boolean;
+}
+
+type ClientPartyData = Pick<CaseClientCreationAttributes, 'client_id' | 'guest_client_name' | 'client_state'>;
+type OpponentData = Pick<CaseOpponentCreationAttributes, 'opponent_name' | 'opponent_state'>;
+
+export interface CurrentParties {
+  clients: CaseClient[];
+  opponents: CaseOpponent[];
+}
+
+export interface PartyChanges {
+  addClients?: ClientPartyData[];
+  updateClients?: { id: number; data: ClientPartyData }[];
+  removeClientIds?: number[];
+  addOpponents?: OpponentData[];
+  updateOpponents?: { id: number; data: OpponentData }[];
+  removeOpponentIds?: number[];
+}
 
 @Injectable()
 export class CasesRepository {
@@ -63,6 +90,58 @@ export class CasesRepository {
     });
   }
 
+  /** Paginated cases (active, or archived only) with their parties, newest first. */
+  async search(filters: CaseSearchFilters, limit: number, offset: number): Promise<{ rows: Case[]; count: number }> {
+    const { q, court, case_type, case_date, client_id, archived = false } = filters;
+    const conditions: WhereOptions[] = [];
+    if (court) conditions.push({ court });
+    if (case_type) conditions.push({ case_type });
+    if (case_date) conditions.push({ case_date });
+    if (archived) conditions.push({ deleted_at: { [Op.ne]: null } });
+    // Party rows of an archived case are archived too.
+    const paranoid = !archived;
+
+    if (client_id) {
+      const links = await this.caseClientModel.findAll({ where: { client_id }, attributes: ['case_id'], paranoid });
+      conditions.push({ id: { [Op.in]: links.map((l) => l.case_id) } });
+    }
+    if (q) {
+      const like = { [Op.like]: `%${escapeLike(q)}%` };
+      const clientMatches = await this.caseClientModel.findAll({
+        where: { [Op.or]: [{ guest_client_name: like }, { '$client.client_name$': like }] },
+        include: [{ model: Client, paranoid: false, attributes: [] }],
+        attributes: ['case_id'],
+        paranoid,
+      });
+      const opponentMatches = await this.opponentModel.findAll({
+        where: { opponent_name: like },
+        attributes: ['case_id'],
+        paranoid,
+      });
+      const ids = [...clientMatches, ...opponentMatches].map((m) => m.case_id);
+      conditions.push({
+        [Op.or]: [{ case_number: like }, { case_subject: like }, { court: like }, { id: { [Op.in]: ids } }],
+      });
+    }
+
+    return this.caseModel.findAndCountAll({
+      where: { [Op.and]: conditions },
+      include: [
+        {
+          model: CaseClient,
+          separate: true,
+          paranoid,
+          include: [{ model: Client, paranoid: false, attributes: ['id', 'client_name', 'client_phone'] }],
+        },
+        { model: CaseOpponent, separate: true, paranoid },
+      ],
+      order: [['created_at', 'DESC'], ['id', 'DESC']],
+      paranoid,
+      limit,
+      offset,
+    });
+  }
+
   /**
    * Creates a case with its initial clients and opponents atomically.
    * The "at least one client" rule is enforced by the service.
@@ -86,6 +165,64 @@ export class CasesRepository {
         { transaction, validate: true },
       );
       return created.id;
+    });
+  }
+
+  /**
+   * Locks an active case, lets `plan` decide the changes from its current parties, and applies them atomically.
+   * @returns false if there is no active case with this ID.
+   */
+  async changeParties(
+    caseId: number,
+    userId: number,
+    plan: (current: CurrentParties) => PartyChanges,
+  ): Promise<boolean> {
+    return this.caseModel.sequelize!.transaction(async (transaction) => {
+      const found = await this.caseModel.findByPk(caseId, { transaction, lock: transaction.LOCK.UPDATE });
+      if (!found) return false;
+
+      const where = { case_id: caseId };
+      const clients = await this.caseClientModel.findAll({ where, transaction });
+      const opponents = await this.opponentModel.findAll({ where, transaction });
+      const changes = plan({ clients, opponents });
+
+      const audit = { case_id: caseId, created_by: userId, updated_by: userId };
+      const removed = { deleted_at: archiveTimestamp(), deleted_by: userId, updated_by: userId };
+      // Removals first; validate: false so the XOR validator does not run on partial values.
+      if (changes.removeClientIds?.length) {
+        await this.caseClientModel.update(removed, {
+          where: { ...where, id: changes.removeClientIds },
+          transaction,
+          validate: false,
+        });
+      }
+      if (changes.removeOpponentIds?.length) {
+        await this.opponentModel.update(removed, {
+          where: { ...where, id: changes.removeOpponentIds },
+          transaction,
+          validate: false,
+        });
+      }
+      for (const { id, data } of changes.updateClients ?? []) {
+        const row = clients.find((c) => c.id === id)!;
+        row.set(data);
+        if (row.changed()) await row.set({ updated_by: userId }).save({ transaction });
+      }
+      for (const { id, data } of changes.updateOpponents ?? []) {
+        const row = opponents.find((o) => o.id === id)!;
+        row.set(data);
+        if (row.changed()) await row.set({ updated_by: userId }).save({ transaction });
+      }
+      await this.caseClientModel.bulkCreate(
+        (changes.addClients ?? []).map((c) => ({ ...c, ...audit })),
+        { transaction, validate: true },
+      );
+      await this.opponentModel.bulkCreate(
+        (changes.addOpponents ?? []).map((o) => ({ ...o, ...audit })),
+        { transaction, validate: true },
+      );
+      await this.caseModel.update({ updated_by: userId }, { where: { id: caseId }, transaction, validate: false });
+      return true;
     });
   }
 
