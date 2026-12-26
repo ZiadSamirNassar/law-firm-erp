@@ -5,6 +5,7 @@ import { CaseOpponent } from './models/case-opponent.model.js';
 import { CaseSession } from './models/case-session.model.js';
 import { Case } from './models/case.model.js';
 import { Client } from './models/client.model.js';
+import { Expense } from './models/expense.model.js';
 import { PoaClient } from './models/poa-client.model.js';
 import { PowerOfAttorney } from './models/power-of-attorney.model.js';
 import { TelegramLinkToken } from './models/telegram-link-token.model.js';
@@ -17,6 +18,7 @@ import { CaseOpponentsRepository } from './repositories/case-opponents.repositor
 import { CaseSessionsRepository } from './repositories/case-sessions.repository.js';
 import { CasesRepository } from './repositories/cases.repository.js';
 import { ClientsRepository } from './repositories/clients.repository.js';
+import { ExpensesRepository } from './repositories/expenses.repository.js';
 import { PowerOfAttorneysRepository } from './repositories/power-of-attorneys.repository.js';
 import { TelegramLinkTokensRepository } from './repositories/telegram-link-tokens.repository.js';
 import { UsersRepository } from './repositories/users.repository.js';
@@ -33,6 +35,7 @@ export const MODELS = [
   CaseClient,
   CaseOpponent,
   CaseSession,
+  Expense,
 ];
 export const REPOSITORIES = [
   UsersRepository,
@@ -45,6 +48,7 @@ export const REPOSITORIES = [
   CaseClientsRepository,
   CaseOpponentsRepository,
   CaseSessionsRepository,
+  ExpensesRepository,
 ];
 
 export * from './models/attachment.model.js';
@@ -68,4 +72,3 @@ export * from './repositories/telegram-link-tokens.repository.js';
 export * from './repositories/users.repository.js';
 export * from './repositories/expenses.repository.js';
 export * from './models/expense.model.js';
-
