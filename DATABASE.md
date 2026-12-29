@@ -19,8 +19,8 @@
 | `users`, `attendances`, `telegram_link_tokens` | Implemented (API + UI) |
 | `clients`, `power_of_attorneys`, `poa_clients`, `attachments` | Implemented (API + UI) |
 | `cases`, `case_clients`, `case_opponents` | Implemented (API; UI planned) |
-| `case_sessions` | DB layer implemented (API + UI planned) |
-| `expenses` | DB layer implemented (API + UI planned) |
+| `cases`, `case_clients`, `case_opponents` | DB layer implemented (API + UI planned) |
+| `case_sessions`, `expenses` | API implemented (UI planned) |
 
 ---
 
@@ -232,8 +232,9 @@ Chronological log of court hearings and decisions per case (سجل الجلسا�
 > **Indexes:** Composite unique index on `(case_id, session_date, session_time)` (accounting for soft-deleted rows in service/migration logic).
 ---
 
-### 2.5 `expenses` (المصروفات) — Planned
-Unified polymorphic expenses for Litigation (`CASE`) and Corporate (`COMPANY`, Phase 2). Replaces `case_fees` (جدول موحد لمصروفات القضايا والشركات).
+### 2.5 `expenses` (المصروفات) — API implemented (CASE)
+ 
+> `entity_type` / `entity_id` are taken from the route, never from the request body. `COMPANY` is rejected until Phase 2.
 
 | Column Name | Data Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |

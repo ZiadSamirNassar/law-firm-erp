@@ -222,6 +222,7 @@ Every new page added to the system must be documented using this exact schema:
 - **View:** opens the signed URL in a new tab (`noopener`, https only); popup-blocked fallback shows an "فتح الملف" link. **Delete:** ADMIN only, confirmation modal.
 - **Errors (`axios.ts`):** `413` "حجم الملف أكبر من 4MB"; `502` storage unreachable; `503` storage not configured (on `/attachments` and `/clients`); `409` on `/clients` and `/poas` have dedicated Arabic messages.
 - **Placeholders:** `/law-firm/cases` (القضايا) and `/law-firm/companies` (الشركات, Phase 2) use `ComingSoon` Expenses (`مصروفات`) have no page yet; they will appear inside the case detail page, and later the company page.
+> Backend ready for the case detail page: `/cases/:caseId/sessions` and `/cases/:caseId/expenses` (see API 6.9 and 6.10).
 
 ---
 

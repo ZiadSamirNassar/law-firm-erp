@@ -631,30 +631,33 @@ Environment: `STORAGE_DRIVER` (default `supabase`), `SUPABASE_URL`, `SUPABASE_SE
 **Errors:** `400` bad type / missing file · `404` parent or attachment not found · `502` storage failure · `503` storage not configured.
 
 ---
+### 6.9 Case Sessions
+ 
+| Endpoint | Roles |
+| :-- | :-- |
+| `POST /cases/:caseId/sessions` | all |
+| `GET /cases/:caseId/sessions` | all (oldest first) |
+| `GET /cases/:caseId/sessions/:id` | all |
+| `PATCH /cases/:caseId/sessions/:id` | all |
+| `DELETE /cases/:caseId/sessions/:id` | ADMIN (archive) |
+| `PATCH /cases/:caseId/sessions/:id/restore` | ADMIN |
+ 
+Body: `session_date` (`YYYY-MM-DD`, required), `session_time` (`HH:mm` or `HH:mm:ss`, required), `session_status`, `session_requirements`, `session_decision`, `session_notes` (optional).
+ 
+**Errors:** `400` validation · `403` role · `404` case or session not found · `409` case archived, slot already used (archived sessions included), or restore of an active session.
 
-### 6.9 Cases
+---
 
-| Endpoint | Roles | Notes |
-| :-- | :-- | :-- |
-| `POST /cases` | all | `201 { message, case }` |
-| `GET /cases` | all | `q, court, case_type, case_date, client_id, page, limit`; `archived=true` ADMIN only |
-| `GET /cases/:id` | all | case with `clients` and `opponents` |
-| `PATCH /cases/:id` | all | case fields only; parties are ignored |
-| `DELETE /cases/:id` | ADMIN | archive with cascade |
-| `POST /cases/:id/restore` | ADMIN | `200 { message, case }` |
-| `PUT /cases/:caseId/parties` | all | each sent list is the final state; rows with `id` are updated |
-| `POST /cases/:caseId/clients` | all | add one client |
-| `DELETE /cases/:caseId/clients/:partyId` | all | `partyId` = row id; last client cannot be removed |
-| `POST /cases/:caseId/opponents` | all | add one opponent |
-| `DELETE /cases/:caseId/opponents/:partyId` | all | remove one opponent |
-
-**Create body**
-```json
-{
-  "case_number": "1234", "case_date": "2026/م", "case_type": "مدني", "court": "محكمة شمال القاهرة",
-  "case_subject": null,
-  "clients": [{ "client_id": 5, "client_state": "مدعي" }, { "guest_client_name": "محمد علي", "client_state": "مدعي" }],
-  "opponents": [{ "opponent_name": "أحمد حسن", "opponent_state": "مدعى عليه" }]
-}
-```
-**Errors:** `400` validation / party rules · `403` role · `404` case or party row · `409` duplicate identity (active or archived), or restoring a case that is not archived.
+### 6.10 Case Expenses
+ 
+| Endpoint | Roles |
+| :-- | :-- |
+| `POST /cases/:caseId/expenses` | all |
+| `GET /cases/:caseId/expenses?page&limit` | all (`{ items, pagination }`, newest first) |
+| `GET /cases/:caseId/expenses/:id` | all |
+| `PATCH /cases/:caseId/expenses/:id` | all |
+| `DELETE /cases/:caseId/expenses/:id` | ADMIN (archives its attachments) |
+ 
+Body: `amount` (> 0, max 2 decimals, required), `expense_date` (`YYYY-MM-DD`, required), `category`, `description` (optional). `amount` is returned as a string.
+ 
+**Errors:** `400` validation · `403` role · `404` case or expense not found · `409` case archived.

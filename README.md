@@ -23,11 +23,11 @@
 | Clients | `clients` | `/clients/*` | `/law-firm/clients`, `/law-firm/clients/:id` | Implemented |
 | Power of Attorney (POA) | `power_of_attorneys`, `poa_clients` | `/poas/*` | `/law-firm/poas`, `/law-firm/poas/:id` | Implemented |
 | Attachments | `attachments` | `/attachments/*` | Upload / view / delete inside client and POA detail pages | Implemented (Supabase Storage) |
-| Litigation / Cases | `cases`, `case_clients`, `case_opponents`, `case_sessions` | - | `/law-firm/cases` placeholder | **DB layer done**, API/UI planned |
-| Expenses | `expenses` (SQL only) | - | - | **Planned** |
+| Litigation / Cases | `cases`, `case_clients`, `case_opponents`, `case_sessions` | `/cases/:caseId/sessions/*` (case CRUD and parties pending) | `/law-firm/cases` placeholder | **Sessions API done**, UI planned |
+| Expenses | `expenses` | `/cases/:caseId/expenses/*` | - | **API done** (CASE), UI planned |
 | Companies (Corporate) | - | - | `/law-firm/companies` placeholder | **Planned** (Phase 2) |
 
-> The `cases` module is registered in `backend/src/app.module.ts` but has no endpoints yet.
+> `CasesModule` exposes sessions and case expenses. The shared logic lives in `modules/expenses/` so Companies can reuse it in Phase 2.
 
 ### Databases & Applications
 
