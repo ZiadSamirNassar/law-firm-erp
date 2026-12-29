@@ -57,6 +57,7 @@ export * from './models/case-opponent.model.js';
 export * from './models/case-session.model.js';
 export * from './models/case.model.js';
 export * from './models/client.model.js';
+export * from './models/expense.model.js';
 export * from './models/poa-client.model.js';
 export * from './models/power-of-attorney.model.js';
 export * from './models/user.model.js';
@@ -67,8 +68,8 @@ export * from './repositories/case-opponents.repository.js';
 export * from './repositories/case-sessions.repository.js';
 export * from './repositories/cases.repository.js';
 export * from './repositories/clients.repository.js';
+export * from './repositories/expenses.repository.js';
 export * from './repositories/power-of-attorneys.repository.js';
 export * from './repositories/telegram-link-tokens.repository.js';
 export * from './repositories/users.repository.js';
-export * from './repositories/expenses.repository.js';
-export * from './models/expense.model.js';
+
