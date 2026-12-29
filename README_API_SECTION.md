@@ -631,33 +631,361 @@ Environment: `STORAGE_DRIVER` (default `supabase`), `SUPABASE_URL`, `SUPABASE_SE
 **Errors:** `400` bad type / missing file · `404` parent or attachment not found · `502` storage failure · `503` storage not configured.
 
 ---
-### 6.9 Case Sessions
- 
-| Endpoint | Roles |
+### Cases: shared rules (6.9 to 6.12)
+
+**Headers (all endpoints):** `Authorization: Bearer <access_token>`, `Content-Type: application/json`
+
+**Error body**
+```json
+{ "statusCode": 409, "message": "This case is not archived", "error": "Conflict" }
+```
+Validation errors (`400`) return `message` as an array:
+```json
+{ "statusCode": 400, "message": ["clients.0.client_state should not be empty"], "error": "Bad Request" }
+```
+
+Errors common to every endpoint below:
+
+| Status | `message` |
 | :-- | :-- |
-| `POST /cases/:caseId/sessions` | all |
-| `GET /cases/:caseId/sessions` | all (oldest first) |
-| `GET /cases/:caseId/sessions/:id` | all |
-| `PATCH /cases/:caseId/sessions/:id` | all |
-| `DELETE /cases/:caseId/sessions/:id` | ADMIN (archive) |
-| `PATCH /cases/:caseId/sessions/:id/restore` | ADMIN |
- 
-Body: `session_date` (`YYYY-MM-DD`, required), `session_time` (`HH:mm` or `HH:mm:ss`, required), `session_status`, `session_requirements`, `session_decision`, `session_notes` (optional).
- 
-**Errors:** `400` validation · `403` role · `404` case or session not found · `409` case archived, slot already used (archived sessions included), or restore of an active session.
+| `400` | `Validation failed (numeric string is expected)` (non-numeric ID in the URL) |
+| `401` | `Unauthorized` (missing / expired token) or `Account does not exist or is suspended` |
+| `403` | `You do not have permission to perform this action` (ADMIN-only endpoints) |
+
+Unknown body properties are silently removed. Strings in bodies are trimmed for case and party fields; empty optional text becomes `null`.
+
+### 6.9 Case Sessions
+
+**Session object**
+```json
+{
+  "id": 7,
+  "case_id": 12,
+  "session_date": "2027-01-15",
+  "session_time": "10:00:00",
+  "session_status": "مؤجلة",
+  "session_requirements": "إعلان الخصم",
+  "session_decision": null,
+  "session_notes": null,
+  "created_by": 2,
+  "updated_by": 2,
+  "deleted_by": null,
+  "created_at": "2026-12-29T09:00:00.000Z",
+  "updated_at": "2026-12-29T09:00:00.000Z",
+  "deleted_at": null
+}
+```
+In `POST` responses, fields that are `null` may be absent; treat absent as `null`.
+
+#### `POST /cases/:caseId/sessions` — all roles
+
+**Request body**
+```json
+{
+  "session_date": "2027-01-15",
+  "session_time": "10:00",
+  "session_status": "مؤجلة",
+  "session_requirements": "إعلان الخصم",
+  "session_decision": null,
+  "session_notes": null
+}
+```
+| Field | Required | Rule |
+| :-- | :-- | :-- |
+| `session_date` | yes | real date, `YYYY-MM-DD` |
+| `session_time` | yes | `HH:mm` or `HH:mm:ss` (24h) |
+| `session_status` | no | max 255 |
+| `session_requirements`, `session_decision`, `session_notes` | no | max 10000 |
+
+**Response `201`**
+```json
+{ "message": "Session created successfully", "session": { "id": 7, "case_id": 12, "session_date": "2027-01-15", "session_time": "10:00:00" } }
+```
+(`session` is the Session object above.)
+
+**Errors**
+| Status | `message` |
+| :-- | :-- |
+| `400` | validation array |
+| `404` | `Case #12 not found` |
+| `409` | `Case #12 is archived` |
+| `409` | `A session already exists for this case at the same date and time` |
+| `409` | `A session already exists for this case at the same date and time (archived session #5, restore it instead)` |
+
+#### `GET /cases/:caseId/sessions` — all roles
+No body, no pagination. **Response `200`:** array of Session objects (not wrapped), oldest first. Archived sessions are not listed.
+```json
+[ { "id": 7, "case_id": 12, "session_date": "2027-01-15", "session_time": "10:00:00", "session_status": "مؤجلة" } ]
+```
+**Errors:** `404` `Case #12 not found` · `409` `Case #12 is archived`
+
+#### `GET /cases/:caseId/sessions/:id` — all roles
+**Response `200`:** one Session object (not wrapped).
+**Errors:** `404` `Case #12 not found` / `Session #7 not found` · `409` `Case #12 is archived`
+
+#### `PATCH /cases/:caseId/sessions/:id` — all roles
+**Request body:** any subset of the `POST` fields. `null` clears a text field; date and time cannot be `null`.
+```json
+{ "session_decision": "حجز للحكم", "session_status": "تمت" }
+```
+**Response `200`**
+```json
+{ "message": "Session updated successfully", "session": { "id": 7, "session_decision": "حجز للحكم" } }
+```
+(`session` is the full Session object.)
+
+**Errors:** `400` validation · `404` case / session not found · `409` case archived, or the new date and time are taken
+
+#### `DELETE /cases/:caseId/sessions/:id` — ADMIN
+**Response `200`**
+```json
+{ "message": "Session archived successfully" }
+```
+**Errors:** `403` · `404` case / session not found · `409` case archived
+
+#### `PATCH /cases/:caseId/sessions/:id/restore` — ADMIN
+No body. **Response `200`**
+```json
+{ "message": "Session restored successfully", "session": { "id": 7, "deleted_at": null } }
+```
+**Errors:** `403` · `404` case / session not found · `409` `Session #7 is not archived` / `Case #12 is archived`
+
+> No endpoint lists archived sessions. The only place the API reveals an archived session ID is the `409` message on create/update.
 
 ---
 
 ### 6.10 Case Expenses
- 
-| Endpoint | Roles |
+
+**Expense object**
+```json
+{
+  "id": 3,
+  "entity_type": "CASE",
+  "entity_id": 12,
+  "amount": "150.50",
+  "expense_date": "2027-01-10",
+  "category": "رسوم",
+  "description": "رسم قيد الدعوى",
+  "created_by": 2,
+  "updated_by": 2,
+  "deleted_by": null,
+  "created_at": "2026-12-29T09:00:00.000Z",
+  "updated_at": "2026-12-29T09:00:00.000Z",
+  "deleted_at": null
+}
+```
+`amount` is a string when read from the database, but `POST` / `PATCH` responses may return a number: always use `Number(amount)`.
+
+#### `POST /cases/:caseId/expenses` — all roles
+**Request body**
+```json
+{ "amount": 150.5, "expense_date": "2027-01-10", "category": "رسوم", "description": "رسم قيد الدعوى" }
+```
+| Field | Required | Rule |
+| :-- | :-- | :-- |
+| `amount` | yes | 0.01 to 9999999999.99, max 2 decimals |
+| `expense_date` | yes | `YYYY-MM-DD` |
+| `category` | no | max 255 |
+| `description` | no | max 10000 |
+
+`entity_type` / `entity_id` come from the URL; if sent they are ignored.
+
+**Response `201`**
+```json
+{ "message": "Expense created successfully", "expense": { "id": 3, "entity_type": "CASE", "entity_id": 12, "amount": 150.5, "expense_date": "2027-01-10" } }
+```
+**Errors:** `400` validation · `404` `Case #12 not found` · `409` `Case #12 is archived`
+
+#### `GET /cases/:caseId/expenses?page=1&limit=15` — all roles
+`page` ≥ 1 (default 1), `limit` 1–100 (default 15). Newest `expense_date` first.
+
+**Response `200`**
+```json
+{
+  "items": [ { "id": 3, "amount": "150.50", "expense_date": "2027-01-10", "category": "رسوم" } ],
+  "pagination": { "page": 1, "limit": 15, "total": 1, "total_pages": 1, "has_more": false }
+}
+```
+`items` are full Expense objects. There is no total-amount field.
+
+**Errors:** `400` invalid `page` / `limit` · `404` case not found · `409` case archived
+
+#### `GET /cases/:caseId/expenses/:id` — all roles
+**Response `200`:** one Expense object (not wrapped).
+**Errors:** `404` `Case #12 not found` / `Expense #3 not found` · `409` case archived
+
+#### `PATCH /cases/:caseId/expenses/:id` — all roles
+**Request body:** any subset of the `POST` fields. `amount` and `expense_date` cannot be `null`.
+```json
+{ "amount": 200, "description": null }
+```
+**Response `200`**
+```json
+{ "message": "Expense updated successfully", "expense": { "id": 3, "amount": 200, "description": null } }
+```
+**Errors:** `400` validation · `404` case / expense not found · `409` case archived
+
+#### `DELETE /cases/:caseId/expenses/:id` — ADMIN
+Archives the expense and its attachments. **Response `200`**
+```json
+{ "message": "Expense archived successfully" }
+```
+**Errors:** `403` · `404` case / expense not found · `409` case archived
+
+---
+
+### 6.11 Cases
+
+**Case object** (returned by create, list, get, update, restore and the party endpoints)
+```json
+{
+  "id": 12,
+  "case_number": "1540",
+  "case_date": "2026/م",
+  "case_type": "مدني",
+  "court": "محكمة شمال القاهرة",
+  "case_subject": "مطالبة مالية",
+  "created_by": 2,
+  "updated_by": 2,
+  "deleted_by": null,
+  "created_at": "2026-12-29T09:00:00.000Z",
+  "updated_at": "2026-12-29T09:00:00.000Z",
+  "deleted_at": null,
+  "clients": [
+    {
+      "id": 31,
+      "client_id": 5,
+      "guest_client_name": null,
+      "client_state": "مدعي",
+      "display_name": "أحمد محمود",
+      "client": { "id": 5, "client_name": "أحمد محمود", "client_phone": "01000000000" }
+    },
+    { "id": 32, "client_id": null, "guest_client_name": "منى علي", "client_state": "مدعي", "display_name": "منى علي", "client": null }
+  ],
+  "opponents": [ { "id": 9, "opponent_name": "شركة النور", "opponent_state": "مدعى عليه" } ]
+}
+```
+`clients[].id` is the party row ID, not the client ID. Sessions and expenses are **not** included: call 6.9 and 6.10.
+
+#### `POST /cases` — all roles
+**Request body**
+```json
+{
+  "case_number": "1540",
+  "case_date": "2026/م",
+  "case_type": "مدني",
+  "court": "محكمة شمال القاهرة",
+  "case_subject": "مطالبة مالية",
+  "clients": [
+    { "client_id": 5, "client_state": "مدعي" },
+    { "guest_client_name": "منى علي", "client_state": "مدعي" }
+  ],
+  "opponents": [ { "opponent_name": "شركة النور", "opponent_state": "مدعى عليه" } ]
+}
+```
+| Field | Required | Rule |
+| :-- | :-- | :-- |
+| `case_number`, `case_date`, `case_type`, `court` | yes | text, max 255 |
+| `case_subject` | no | max 10000 |
+| `clients` | yes | 1–100; each has exactly one of `client_id` / `guest_client_name`, plus `client_state` |
+| `opponents` | no | 0–100; `opponent_name` required, `opponent_state` optional |
+
+**Response `201`:** `{ "message": "Case created successfully", "case": Case }`
+
+**Errors**
+| Status | `message` |
 | :-- | :-- |
-| `POST /cases/:caseId/expenses` | all |
-| `GET /cases/:caseId/expenses?page&limit` | all (`{ items, pagination }`, newest first) |
-| `GET /cases/:caseId/expenses/:id` | all |
-| `PATCH /cases/:caseId/expenses/:id` | all |
-| `DELETE /cases/:caseId/expenses/:id` | ADMIN (archives its attachments) |
- 
-Body: `amount` (> 0, max 2 decimals, required), `expense_date` (`YYYY-MM-DD`, required), `category`, `description` (optional). `amount` is returned as a string.
- 
-**Errors:** `400` validation · `403` role · `404` case or expense not found · `409` case archived.
+| `400` | validation array |
+| `400` | `Each client must have exactly one of client_id or guest_client_name` |
+| `400` | `The same client cannot appear twice in one case` |
+| `400` | `One or more client_id values are unknown or archived` |
+| `409` | `A case with the same number, date and court already exists` |
+| `409` | `An archived case (#8) has the same number, date and court. Restore it instead` |
+
+#### `GET /cases` — all roles
+| Query | Match |
+| :-- | :-- |
+| `q` | partial: case number, subject, court, client or opponent name |
+| `court`, `case_type`, `case_date` | exact |
+| `client_id` | cases of this registered client |
+| `archived=true` | archived cases only (ADMIN) |
+| `page`, `limit` | default 1 / 15, limit max 100 |
+
+Example: `GET /cases?q=النور&case_type=مدني&page=1&limit=15`
+
+**Response `200`** (newest created first)
+```json
+{ "items": [], "pagination": { "page": 1, "limit": 15, "total": 0, "total_pages": 0, "has_more": false } }
+```
+`items` are Case objects.
+
+**Errors:** `400` invalid query · `403` `Only an admin can list archived cases`
+
+#### `GET /cases/:id` — all roles
+**Response `200`:** the Case object (not wrapped). **Errors:** `404` `Case #12 not found` (also for archived cases)
+
+#### `PATCH /cases/:id` — all roles
+**Request body:** any subset of `case_number`, `case_date`, `case_type`, `court`, `case_subject`. Only `case_subject` accepts `null`. Parties are changed through 6.12.
+```json
+{ "court": "محكمة جنوب القاهرة", "case_subject": null }
+```
+**Response `200`:** `{ "message": "Case updated successfully", "case": Case }`
+
+**Errors:** `400` validation · `404` case not found · `409` same duplicate messages as `POST`
+
+#### `DELETE /cases/:id` — ADMIN
+Archives the case with its parties, sessions, expenses and attachments.
+**Response `200`:** `{ "message": "Case archived successfully" }`
+**Errors:** `403` · `404` not found or already archived
+
+#### `POST /cases/:id/restore` — ADMIN
+No body. **Response `200`:** `{ "message": "Case restored successfully", "case": Case }`
+**Errors:** `403` · `404` not found · `409` `This case is not archived`
+
+---
+
+### 6.12 Case Parties — all roles
+
+Every success response is `{ "message": "Case parties updated successfully", "case": Case }`.
+An unknown or archived case returns `404` `Case #12 not found`.
+
+#### `PUT /cases/:caseId/parties`
+Each list sent is the **final** state of that side: a row with `id` is updated, without `id` is added, a current row not sent is archived. An omitted list is untouched.
+
+**Request body**
+```json
+{
+  "clients": [
+    { "id": 31, "client_id": 5, "client_state": "مستأنف" },
+    { "guest_client_name": "سعيد حسن", "client_state": "مدعي" }
+  ],
+  "opponents": [ { "id": 9, "opponent_name": "شركة النور", "opponent_state": null } ]
+}
+```
+`clients` needs at least one row and every row is sent complete. `opponents: []` removes all opponents.
+
+**Response `200`**
+
+**Errors (`400`):** validation array · `Each client must have exactly one of client_id or guest_client_name` · `The same client cannot appear twice in one case` · `The same client row id was sent twice` · `Client row #31 is not in this case` · `Unknown or archived client id: 5` · `Opponent row ids must be unique and belong to this case`
+
+#### `POST /cases/:caseId/clients`
+```json
+{ "client_id": 6, "client_state": "مدعي" }
+```
+or `{ "guest_client_name": "سعيد حسن", "client_state": "مدعي" }`
+**Response `201`**
+**Errors (`400`):** validation · exactly-one rule · duplicate client · `Unknown or archived client id: 6`
+
+#### `DELETE /cases/:caseId/clients/:partyId`
+No body. `partyId` = `clients[].id`. **Response `200`**
+**Errors:** `404` `Client row #31 not found in this case` · `400` `A case must keep at least one client`
+
+#### `POST /cases/:caseId/opponents`
+```json
+{ "opponent_name": "شركة النور", "opponent_state": "مدعى عليه" }
+```
+**Response `201`** · **Errors:** `400` validation
+
+#### `DELETE /cases/:caseId/opponents/:partyId`
+No body. `partyId` = `opponents[].id`. **Response `200`**
+**Errors:** `404` `Opponent row #9 not found in this case`
