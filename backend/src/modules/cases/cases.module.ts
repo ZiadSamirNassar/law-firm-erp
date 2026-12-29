@@ -1,13 +1,15 @@
 import { Module } from '@nestjs/common';
-import { CasesController } from './core/cases.controller.js';
+import { ExpensesModule } from '../expenses/expenses.module.js';
 import { CasesService } from './core/cases.service.js';
-import { CasePartiesController } from './parties/case-parties.controller.js';
-import { CasePartiesService } from './parties/case-parties.service.js';
+import { CasesController } from './core/cases.controller.js';
+import { CaseExpensesController } from './fees/case-expenses.controller.js';
+import { CaseSessionsController } from './sessions/case-sessions.controller.js';
+import { CaseSessionsService } from './sessions/case-sessions.service.js';
 
-/** Litigation cases. Repositories come from the global DatabaseModule. */
 @Module({
-  controllers: [CasesController, CasePartiesController],
-  providers: [CasesService, CasePartiesService],
-  exports: [CasesService],
+  imports: [ExpensesModule],
+  controllers: [CasesController, CaseSessionsController, CaseExpensesController],
+  providers: [CasesService, CaseSessionsService],
+  exports: [CasesService, CaseSessionsService, ExpensesModule],
 })
 export class CasesModule {}
